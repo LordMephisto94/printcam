@@ -1800,6 +1800,20 @@ async def admin_revoke_pin(request):
     return web.json_response({"ok": True})
 
 
+async def admin_enable_pin(request):
+    """Undo a revoke. The PIN and its expiry stay as they were; the viewer signs in again."""
+    pid = int(request.match_info["id"])
+    row = DB.execute("SELECT * FROM pins WHERE id=? AND deleted=0", (pid,)).fetchone()
+    if not row:
+        raise web.HTTPNotFound()
+    if row["expires_at"] and row["expires_at"] <= time.time():
+        return web.json_response({"error": "This PIN has expired, so it can't be re-enabled. Create a new one."}, status=400)
+    if row["revoked_at"]:
+        DB.execute("UPDATE pins SET revoked_at=NULL WHERE id=?", (pid,))
+        event("pin_enabled", request.remote, row["label"])
+    return web.json_response({"ok": True})
+
+
 async def admin_delete_pin(request):
     pid = int(request.match_info["id"])
     row = DB.execute("SELECT * FROM pins WHERE id=?", (pid,)).fetchone()
@@ -1998,6 +2012,7 @@ def build_admin(public):
     app.router.add_get("/api/overview", admin_overview)
     app.router.add_post("/api/pins", admin_create_pin)
     app.router.add_post("/api/pins/{id:\\d+}/revoke", admin_revoke_pin)
+    app.router.add_post("/api/pins/{id:\\d+}/enable", admin_enable_pin)
     app.router.add_post("/api/pins/{id:\\d+}/delete", admin_delete_pin)
     app.router.add_post("/api/live/{id:\\d+}/kick", admin_kick)
     app.router.add_post("/api/settings", admin_settings)

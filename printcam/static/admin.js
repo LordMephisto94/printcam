@@ -108,11 +108,18 @@ function renderPins(pins) {
       if (p.state === 'active') {
         actions.appendChild(button('Copy message', 'quiet', () => copy(shareText(p.pin, p.expires_at)), `copy-${p.id}`));
         actions.appendChild(button('Revoke', 'danger', async () => {
-          if (!confirm(`Revoke the PIN for ${p.label}? Anyone using it is disconnected straight away.`)) return;
+          if (!confirm(`Revoke the PIN for ${p.label}? Anyone using it is disconnected straight away. You can re-enable it later.`)) return;
           try { await api(`/api/pins/${p.id}/revoke`, {}); toast(`PIN for ${p.label} revoked.`); refresh(); } catch (e) { toast(e.message); }
         }, `revoke-${p.id}`));
       } else {
+        const canEnable = p.state === 'revoked' && !(p.expires_at && p.expires_at * 1000 <= Date.now());
+        if (canEnable) {
+          actions.appendChild(button('Re-enable', 'quiet', async () => {
+            try { await api(`/api/pins/${p.id}/enable`, {}); toast(`${p.label} can use the same PIN again.`); refresh(); } catch (e) { toast(e.message); }
+          }, `enable-${p.id}`));
+        }
         actions.appendChild(button('Remove', 'quiet', async () => {
+          if (canEnable && !confirm(`Remove the PIN for ${p.label} for good? It can't be re-enabled after that.`)) return;
           try { await api(`/api/pins/${p.id}/delete`, {}); toast('PIN removed. Its history stays in the log.'); refresh(); } catch (e) { toast(e.message); }
         }, `delete-${p.id}`));
       }
@@ -206,7 +213,7 @@ $('model-btn').addEventListener('click', async () => {
 const EVENT_TEXT = {
   cameras_off: 'Cameras turned off', cameras_on: 'Cameras turned back on', print_deleted: 'Print pictures deleted',
   login_ok: 'Signed in', login_failed: 'Wrong PIN', login_expired: 'Expired PIN used', ip_locked: 'IP address locked out',
-  viewer_limit: 'Turned away (viewer limit)', pin_created: 'PIN created', pin_revoked: 'PIN revoked', pin_removed: 'PIN removed',
+  viewer_limit: 'Turned away (viewer limit)', pin_created: 'PIN created', pin_revoked: 'PIN revoked', pin_enabled: 'PIN re-enabled', pin_removed: 'PIN removed',
   camera_report: 'Camera problem', camera_focus: 'Camera refocused', admin_login: 'Admin signed in', admin_login_failed: 'Wrong admin password', timelapse_failed: "Timelapse couldn't be made",
   request_new: 'Print request', request_answered: 'Request answered',
   viewer_removed: 'Viewer removed', setting_changed: 'Setting changed',

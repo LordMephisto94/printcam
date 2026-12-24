@@ -155,6 +155,32 @@ def test_revoked_pin_stops_working(ports, admin):
     assert Browser(ports[0])("/api/login", {"pin": pin})[0] == 401
 
 
+def test_revoked_pin_can_be_reenabled(ports, admin):
+    def row(label):
+        return next(p for p in admin("/api/overview")[1]["pins"] if p["label"] == label)
+
+    pin = admin("/api/pins", {"label": "Cara", "length": 6})[1]["pin"]
+    old = Browser(ports[0])
+    assert old("/api/login", {"pin": pin})[0] == 200
+    pid = row("Cara")["id"]
+    admin(f"/api/pins/{pid}/revoke", {})
+    assert Browser(ports[1])(f"/api/pins/{pid}/enable", {})[0] == 401, "only the admin may do this"
+    assert admin(f"/api/pins/{pid}/enable", {})[0] == 200
+    assert row("Cara")["state"] == "active"
+    assert old("/api/me")[0] == 401, "the session that was cut off stays closed"
+    assert Browser(ports[0])("/api/login", {"pin": pin})[0] == 200
+
+    admin(f"/api/pins/{pid}/revoke", {})
+    admin(f"/api/pins/{pid}/delete", {})
+    assert admin(f"/api/pins/{pid}/enable", {})[0] == 404, "removed is for good"
+
+    admin("/api/pins", {"label": "Dan", "length": 6, "expires_in": 1})
+    pid = row("Dan")["id"]
+    admin(f"/api/pins/{pid}/revoke", {})
+    time.sleep(1.1)
+    assert admin(f"/api/pins/{pid}/enable", {})[0] == 400
+
+
 def test_guessing_pins_gets_locked_out(ports):
     """Each visitor is counted by the address the proxy saw, not one they made up."""
     codes = [Browser(ports[0])("/api/login", {"pin": "000000"}, **{"X-Forwarded-For": f"1.1.1.{i}, 203.0.113.7"})[0] for i in range(6)]
