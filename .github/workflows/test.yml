@@ -47,8 +47,7 @@ jobs:
           git checkout -B main
           docker build -q -t fake-printer demo
           docker run -d --name fake-printer fake-printer
-          printer=$(docker inspect -f '{{.NetworkSettings.IPAddress}}' fake-printer)
-          [ -n "$printer" ] || printer=$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' fake-printer)
+          printer=$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' fake-printer)
           sudo apt-get install -yq expect >/dev/null
           cat > answers <<EOF
           set timeout 240
