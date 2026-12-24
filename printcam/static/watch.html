@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>PrintCam · Live</title>
+<link rel="icon" href="/static/favicon.png">
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/watch.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <img src="/static/logo.svg" alt="">
+    <strong>PrintCam</strong>
+    <span id="hello"></span>
+  </div>
+  <div class="topbar-end">
+    <details class="menu" id="settings">
+      <summary class="btn quiet small">Settings</summary>
+      <div class="menu-panel">
+        <label class="switch-row">
+          <span>Play Guess the model</span>
+          <input type="checkbox" role="switch" id="game-switch" aria-describedby="game-help">
+        </label>
+        <p class="muted" id="game-help"></p>
+        <p class="error-text hidden" id="game-error" role="alert"></p>
+      </div>
+    </details>
+    <button class="btn quiet small" id="leave" type="button">Leave</button>
+  </div>
+</header>
+
+<main class="watch" id="watch">
+  <div class="toolbar">
+    <div class="view-switch" role="group" aria-label="Choose camera view" id="views"></div>
+    <div class="toolbar-end">
+      <p class="muted" id="viewer-count" aria-live="polite"></p>
+      <button class="btn quiet small" id="problem-btn" type="button">Camera problem?</button>
+    </div>
+  </div>
+  <div class="scene" id="scene">
+    <div class="stage-wrap">
+      <div class="stage" id="stage"></div>
+      <div class="floats" id="floats" aria-hidden="true"></div>
+    </div>
+    <section class="model hidden" id="model" aria-labelledby="model-name">
+      <div class="model-box" id="model-box">
+        <canvas id="model-3d" tabindex="0" role="img" aria-label="3D model of the print so far. Arrow keys turn it, plus and minus zoom."></canvas>
+        <canvas class="hidden" id="model-flat" role="img" aria-label="The layer being printed, seen from above."></canvas>
+        <div class="model-top">
+          <div>
+            <h2 id="model-name">Live model</h2>
+            <p class="muted" id="model-layer"></p>
+          </div>
+          <div class="view-switch" id="model-modes" role="group" aria-label="Choose model view">
+            <button class="btn small" type="button" data-mode="3d" aria-pressed="true">3D</button>
+            <button class="btn small" type="button" data-mode="layer" aria-pressed="false">This layer</button>
+          </div>
+        </div>
+        <p class="model-note hidden" id="model-note" role="status"></p>
+        <div class="model-locked">
+          <p>Guess what's being printed to see its 3D model and name.</p>
+          <button class="btn" type="button" id="go-guess">Make a guess</button>
+        </div>
+        <div class="model-end">
+          <button class="btn quiet small" type="button" id="model-reset">Reset view</button>
+          <button class="btn quiet small" type="button" id="model-full">Full screen</button>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="reactions" id="reactions" role="group" aria-label="Send a reaction everyone watching can see"></div>
+
+  <section class="status" id="status" aria-live="polite" aria-busy="true">
+    <p class="state-line">Loading print status…</p>
+  </section>
+
+  <section class="status hidden" id="gallery" aria-labelledby="gallery-title">
+    <div>
+      <h2 id="gallery-title"></h2>
+      <p class="muted" id="gallery-sub"></p>
+    </div>
+    <div class="print-stages" id="gallery-stages"></div>
+  </section>
+
+  <section class="status hidden" id="guess" aria-labelledby="guess-title">
+    <div>
+      <h2 id="guess-title">Guess the model</h2>
+      <p class="muted" id="guess-sub"></p>
+    </div>
+    <form class="inline-form hidden" id="guess-form">
+      <div class="field">
+        <label for="guess-name">Name on the board</label>
+        <input id="guess-name" maxlength="20" autocomplete="nickname" required>
+      </div>
+      <div class="field">
+        <label for="guess-text">What's being printed?</label>
+        <input id="guess-text" maxlength="60" autocomplete="off" required>
+      </div>
+      <button class="btn" type="submit" id="guess-btn">Save guess</button>
+    </form>
+    <p class="error-text hidden" id="guess-error" role="alert"></p>
+    <ol class="board" id="guess-board"></ol>
+  </section>
+
+  <section class="status hidden" id="timelapse" aria-labelledby="timelapse-title">
+    <div>
+      <h2 id="timelapse-title">Latest timelapse</h2>
+      <p class="muted" id="timelapse-sub"></p>
+    </div>
+    <div class="videos" id="timelapse-videos"></div>
+  </section>
+
+  <section class="status" id="requests" aria-labelledby="requests-title">
+    <div>
+      <h2 id="requests-title">Ask for a print</h2>
+      <p class="muted">Found something you'd like printed? Send it to the owner and see their answer here.</p>
+    </div>
+    <form class="request-form" id="request-form">
+      <div class="field">
+        <label for="req-title">What is it?</label>
+        <input id="req-title" maxlength="80" required>
+      </div>
+      <div class="field">
+        <label for="req-link">Link to the model (optional)</label>
+        <input id="req-link" type="url" maxlength="500" placeholder="https://" inputmode="url">
+      </div>
+      <div class="field wide">
+        <label for="req-note">Colour, size or anything else (optional)</label>
+        <input id="req-note" maxlength="300">
+      </div>
+      <button class="btn" type="submit" id="req-btn">Send request</button>
+    </form>
+    <p class="error-text hidden" id="req-error" role="alert"></p>
+    <ul class="request-list" id="request-list"></ul>
+  </section>
+</main>
+
+<dialog class="dialog" id="problem" aria-labelledby="problem-title">
+  <form id="problem-form">
+    <h2 id="problem-title">What's wrong with the camera?</h2>
+    <fieldset>
+      <legend>Which camera</legend>
+      <div class="choices" id="problem-cams"></div>
+    </fieldset>
+    <fieldset>
+      <legend>What you see</legend>
+      <div class="choices">
+        <label><input type="radio" name="problem" value="blurry" required> Blurry</label>
+        <label><input type="radio" name="problem" value="frozen"> Stuck or frozen</label>
+        <label><input type="radio" name="problem" value="nopicture"> No picture</label>
+        <label><input type="radio" name="problem" value="aim"> Pointing the wrong way</label>
+      </div>
+    </fieldset>
+    <p class="muted" id="problem-hint"></p>
+    <p class="error-text hidden" id="problem-error" role="alert"></p>
+    <div class="row-actions">
+      <button class="btn" type="submit" id="problem-send">Send</button>
+      <button class="btn quiet" type="button" id="problem-cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="dialog" id="game-ask" aria-labelledby="ask-title">
+  <form id="ask-form">
+    <h2 id="ask-title">Play Guess the model?</h2>
+    <p>Watch the cameras and guess what's being printed. The first right guess wins.</p>
+    <p class="muted">If you play, each print's name and 3D model stay hidden until you guess or the print is halfway. If you don't, you see everything straight away. You can change this later in Settings.</p>
+    <p class="error-text hidden" id="ask-error" role="alert"></p>
+    <div class="row-actions">
+      <button class="btn" type="submit" id="ask-yes">Play</button>
+      <button class="btn quiet" type="button" id="ask-no">Don't play, show everything</button>
+    </div>
+  </form>
+</dialog>
+<div class="toast hidden" id="toast" role="status"></div>
+
+<div class="notice hidden" id="notice" role="alert">
+  <h1 id="notice-title"></h1>
+  <p class="muted" id="notice-text"></p>
+  <div><button class="btn" type="button" id="notice-btn"></button></div>
+</div>
+</body>
+</html>

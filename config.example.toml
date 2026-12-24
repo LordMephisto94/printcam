@@ -1,0 +1,68 @@
+# Every PrintCam setting, explained.
+#
+# You don't need to copy this file: the setup writes config/config.toml for you
+#   docker compose run --rm printcam setup
+# Use this page to look things up, then edit config/config.toml and run
+#   docker compose restart
+# Lines starting with # are notes, or settings you can switch on by removing the #.
+
+[printer]
+# Where Moonraker (Klipper's web service) answers. Usually your Mainsail or
+# Fluidd address with :7125 on the end.
+url = "http://192.168.1.50:7125"
+# Only if Moonraker asks for one.
+# api_key = "paste-it-here"
+# Bed width and depth in mm, for drawing the 3D view.
+bed = [220, 220]
+
+[admin]
+# For the admin page. The setup stores a scrambled version (password_hash) instead.
+password = "change-me-please"
+# Which networks may open the admin page. Leave this out to allow any home network.
+# allow = ["192.168.1.0/24"]
+
+# One [[camera]] block per camera. Copy the block to add more.
+# Keep them in the same order: past pictures are linked to the first, second...
+[[camera]]
+name = "Front"            # shown as "Front camera"
+url = "http://192.168.1.50/webcam/?action=stream"
+
+[[camera]]
+name = "Side"
+url = "rtsp://user:password@192.168.1.60:554/stream1"
+# A sharper stream from the same camera, used for the start/halfway/end pictures.
+# hd_url = "rtsp://user:password@192.168.1.60:554/stream0"
+# Convert the video. Needed if the camera sends H.265 (HEVC). Hard work for a Raspberry Pi.
+# transcode = true
+# Autofocus button. Axis cameras only, and the camera login needs Operator rights.
+# autofocus = "axis"
+# A link shown on the admin page next to this camera, like the page of its smart plug.
+# power_url = "http://192.168.1.70"
+
+[viewers]
+# The address your friends use, put into the message you send them with a PIN.
+# public_url = "https://printcam.example.com"
+# How long someone stays signed in.
+session_hours = 12
+
+[features]
+timelapse = true
+# Seconds between timelapse pictures.
+timelapse_seconds = 30
+# The 3D view of the print.
+model_3d = true
+
+[alerts]
+# Phone alerts for camera problems and print requests, through https://ntfy.sh
+# Pick a long, hard-to-guess name: anyone who knows it can read the alerts.
+# ntfy_url = "https://ntfy.sh/printcam-something-hard-to-guess"
+
+# Most people never need these.
+[advanced]
+# Proxies in front of PrintCam that report each visitor's real address (X-Forwarded-For).
+# trusted_proxies = ["127.0.0.1", "::1", "172.31.255.1"]
+# Without Docker only:
+# bind = "0.0.0.0"
+# public_port = 8090
+# admin_port = 8091
+# data_dir = "/var/lib/printcam"

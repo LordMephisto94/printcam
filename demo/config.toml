@@ -1,0 +1,18 @@
+# Settings for the demo only. For your own printer, run the setup instead.
+[printer]
+url = "http://fake-printer:7125"
+bed = [220, 220]
+
+[admin]
+password = "demo-password"
+
+[[camera]]
+name = "Front"
+url = "http://fake-printer:7125/webcam/?action=stream"
+
+[[camera]]
+name = "Side"
+url = "http://fake-printer:7125/webcam2/?action=stream"
+
+[features]
+timelapse_seconds = 5

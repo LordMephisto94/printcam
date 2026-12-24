@@ -1,0 +1,8 @@
+# Your settings hold passwords. They never belong in git.
+config/*
+!config/.gitkeep
+
+__pycache__/
+.pytest_cache/
+.venv/
+*.db

@@ -1,0 +1,36 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: python -m pytest -q
+  docker:
+    name: Demo in Docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f compose.demo.yaml up -d --build
+      - name: A camera picture comes through
+        run: |
+          for i in $(seq 20); do curl -sf localhost:8091/ >/dev/null && break; sleep 1; done
+          curl -sf -c jar -H 'Content-Type: application/json' -d '{"password":"demo-password"}' localhost:8091/api/login
+          for cam in cam1 cam2; do
+            for i in $(seq 10); do curl -sf -b jar -o "$cam.jpg" "localhost:8091/api/snapshot/$cam" && break; sleep 2; done
+            file "$cam.jpg" | tee /dev/stderr | grep -q 'JPEG image data'
+          done
+      - if: failure()
+        run: docker compose -f compose.demo.yaml logs

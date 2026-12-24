@@ -1,0 +1,21 @@
+[Unit]
+Description=PrintCam
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=printcam
+Group=printcam
+Environment=PRINTCAM_CONFIG=/etc/printcam/config.toml PRINTCAM_DATA=/var/lib/printcam
+ExecStart=/opt/printcam/.venv/bin/python /opt/printcam/printcam/app.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/printcam
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

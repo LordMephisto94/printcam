@@ -1,0 +1,343 @@
+/*
+ * PrintCam styles.
+ *   Dark only: video is easier to watch against a dark surround.
+ *   One accent: violet for actions and focus. Magenta appears only in the
+ *   print-progress bar, on the one moving number.
+ *   Green only marks a camera that is actually playing.
+ */
+:root {
+  --bg: #07060f;
+  --bg-soft: #0d0a1c;
+  --panel: #14102a;
+  --panel-hover: #1b1538;
+  --line: #2a2150;
+  --text: #f7f5ff;
+  --text-soft: #aaa4bb;
+  --violet: #8b5cf6;
+  --violet-deep: #7c3aed;
+  --lavender: #c4b5fd;
+  --magenta: #d946ef;
+  --green: #35e6a0;
+  --danger: #fca5a5;
+  --radius: 10px;
+  --radius-sm: 7px;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; line-height: 1.5; }
+h1, h2, h3 { line-height: 1.2; margin: 0; }
+p { margin: 0; }
+a { color: var(--lavender); }
+.muted { color: var(--text-soft); }
+.hidden { display: none !important; }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+/* Focus: a clear lavender ring on everything interactive. */
+:focus-visible { outline: 2px solid var(--lavender); outline-offset: 2px; }
+
+/* ---------- buttons and fields ---------- */
+.btn {
+  appearance: none; border: 1px solid transparent; border-radius: var(--radius-sm);
+  min-height: 44px; padding: 0 18px; font: inherit; font-weight: 600; cursor: pointer;
+  color: var(--text); background: var(--violet-deep);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+}
+.btn:hover { background: #6d28d9; }
+.btn:disabled { opacity: .55; cursor: progress; }
+.btn.quiet { background: transparent; border-color: var(--line); color: var(--text); }
+.btn.quiet:hover { background: var(--panel-hover); }
+.btn.danger { background: transparent; border-color: #5b2333; color: var(--danger); }
+.btn.danger:hover { background: #2a1220; }
+.btn.small { min-height: 36px; padding: 0 12px; font-size: .9rem; }
+
+.field { display: grid; gap: 6px; }
+.field label { font-size: .9rem; color: var(--text-soft); }
+input, select {
+  font: inherit; color: var(--text); background: var(--bg-soft);
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  min-height: 44px; padding: 0 12px; width: 100%;
+}
+input:hover, select:hover { border-color: #3d3170; }
+.error-text { color: var(--danger); min-height: 1.5em; }
+
+/* ---------- header ---------- */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px clamp(14px, 3vw, 28px); border-bottom: 1px solid var(--line); background: var(--bg-soft);
+}
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand img { width: 32px; height: 32px; flex: none; }
+.brand strong { font-size: 1.05rem; letter-spacing: .01em; }
+.brand span { color: var(--text-soft); font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Settings menu: opens over the page, closes on a click outside or Escape. */
+.topbar-end { display: flex; align-items: center; gap: 8px 12px; flex: none; }
+.menu { position: relative; }
+.menu summary { list-style: none; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu summary::after { content: ""; width: 7px; height: 7px; margin-top: -4px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.menu[open] summary { background: var(--panel-hover); }
+.menu-panel {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(330px, calc(100vw - 28px));
+  background: var(--panel); border: 1px solid #6b5fa3; border-radius: var(--radius); padding: 10px 16px 16px;
+}
+.switch-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; font-weight: 600; cursor: pointer; }
+.switch-row input {
+  appearance: none; flex: none; width: 46px; height: 26px; min-height: 0; padding: 0; border-radius: 13px;
+  border: 1px solid #857ab8; background: var(--bg-soft); position: relative; cursor: pointer;
+}
+.switch-row input::before { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-soft); }
+.switch-row input:checked { background: var(--violet-deep); border-color: var(--lavender); }
+.switch-row input:checked::before { left: 23px; background: var(--text); }
+.switch-row input:disabled { opacity: .55; }
+
+/* ---------- login ---------- */
+.login-wrap { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
+.login {
+  width: min(400px, 100%); background: var(--panel); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 32px 28px; display: grid; gap: 18px;
+}
+.login img { width: 48px; height: 48px; }
+.login h1 { font-size: 1.6rem; }
+.pin-input { font-size: 1.6rem; letter-spacing: .3em; text-align: center; min-height: 56px; font-variant-numeric: tabular-nums; }
+.login .btn { width: 100%; min-height: 50px; font-size: 1.05rem; }
+.login small { color: var(--text-soft); }
+
+/* ---------- watch page ---------- */
+.watch { width: min(1500px, 100%); margin: 0 auto; padding: clamp(12px, 2.5vw, 24px); display: grid; gap: 16px; }
+.view-switch { display: flex; gap: 6px; flex-wrap: wrap; }
+.view-switch .btn { background: transparent; border-color: var(--line); font-weight: 500; }
+.view-switch .btn[aria-pressed="true"] { background: var(--panel-hover); border-color: var(--violet); color: var(--text); font-weight: 600; }
+.toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+.stage { display: grid; gap: 12px; grid-template-columns: 1fr; }
+.stage.both { grid-template-columns: 1fr 1fr; }
+.tile {
+  position: relative; background: #000; border-radius: var(--radius); overflow: hidden;
+  aspect-ratio: 16 / 9; border: 1px solid var(--line); margin: 0;
+}
+.tile cam-player, .tile video { display: block; width: 100%; height: 100%; }
+.tile video { object-fit: contain; background: #000; }
+.tile-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: center;
+  gap: 8px; padding: 10px 12px; background: linear-gradient(transparent, rgba(7, 6, 15, .85));
+}
+.tile-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-bar .row-actions { flex: none; flex-wrap: nowrap; align-items: center; }
+.cam-state { display: inline-flex; align-items: center; gap: 6px; color: var(--text-soft); font-size: .9rem; }
+.cam-state .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-soft); }
+.cam-state[data-state="live"] { color: var(--text); }
+.cam-state[data-state="live"] .dot { background: var(--green); }
+.cam-state[data-state="error"] { color: var(--danger); }
+.cam-state[data-state="error"] .dot { background: var(--danger); }
+.cam-state[data-state="frozen"] { color: var(--danger); }
+.cam-state[data-state="frozen"] .dot { background: var(--danger); }
+.tile-overlay {
+  position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 16px;
+  color: var(--text-soft); pointer-events: none;
+}
+/* Held: covered until both cameras can appear together (sync.js). */
+.tile.held .tile-overlay { background: #000; }
+.tile.held .tile-overlay.hidden { display: grid !important; }
+.tile:fullscreen { border: 0; border-radius: 0; }
+
+/* Cameras on the left, the model beside them. The camera column is only as wide
+   as keeps two stacked 16:9 pictures inside the window. */
+.scene { display: grid; gap: 12px; }
+.model { display: grid; min-width: 0; }
+.model-box { position: relative; min-height: 340px; background: var(--bg-soft); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.model-box:fullscreen { border: 0; border-radius: 0; }
+.model-box canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.model-box canvas:focus-visible { outline-offset: -3px; }
+#model-3d { cursor: grab; touch-action: pan-y; }
+#model-3d:active { cursor: grabbing; }
+.model-top, .model-end { position: absolute; left: 12px; right: 12px; display: flex; gap: 8px 12px; flex-wrap: wrap; pointer-events: none; }
+.model-top { top: 10px; justify-content: space-between; align-items: start; }
+.model-end { bottom: 10px; justify-content: end; }
+.model-top .btn, .model-end .btn { pointer-events: auto; background-color: var(--bg-soft); }
+.model-top .btn[aria-pressed="true"], .model-top .btn:hover, .model-end .btn:hover { background-color: var(--panel-hover); }
+.model-top > div:first-child { background: rgba(13, 10, 28, .88); border-radius: var(--radius-sm); padding: 4px 10px; margin: -4px 0 0 -6px; }
+.model-top h2 { font-size: 1rem; }
+.model-top p { font-size: .9rem; font-variant-numeric: tabular-nums; }
+.model-note { position: absolute; left: 12px; right: 12px; bottom: 62px; text-align: center; pointer-events: none; background: rgba(13, 10, 28, .88); border-radius: var(--radius-sm); padding: 6px 10px; }
+/* A player who hasn't guessed: the panel says what to do instead of showing the model. */
+.model-locked { display: none; }
+.model.locked :is(canvas, .model-end, #model-modes, .model-note) { display: none; }
+.model.locked .model-locked { position: absolute; inset: 56px 16px 16px; display: grid; align-content: center; justify-items: center; gap: 14px; text-align: center; }
+.model-locked p { max-width: 32ch; }
+@media (min-width: 900px) {
+  .scene.with-model { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .scene.with-model:has(.stage.both) { grid-template-columns: minmax(340px, min(50%, calc((100dvh - 170px) * .88))) minmax(0, 1fr); }
+  .scene.with-model .stage.both { grid-template-columns: 1fr; }
+  .scene.with-model .stage.many { grid-template-columns: 1fr 1fr; }
+  .scene.with-model .stage-wrap { align-self: start; }
+  #model-3d { touch-action: none; }
+}
+
+.status {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 18px clamp(16px, 2.5vw, 24px); display: grid; gap: 14px;
+}
+.status h2 { font-size: 1.25rem; overflow-wrap: anywhere; }
+.status .state-line { color: var(--text-soft); }
+.progress { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
+.bar { height: 10px; border-radius: 5px; background: var(--bg-soft); overflow: hidden; border: 1px solid var(--line); }
+.bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--violet), var(--magenta)); }
+.pct { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 0; }
+.facts div { display: grid; }
+.facts dt { color: var(--text-soft); font-size: .85rem; }
+.facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.notice {
+  width: min(520px, calc(100% - 32px)); margin: 12vh auto; background: var(--panel);
+  border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; display: grid; gap: 14px;
+}
+.notice h1 { font-size: 1.4rem; }
+
+/* Reactions float up over the video and never catch a tap meant for the player. */
+.toolbar-end { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.stage-wrap { position: relative; }
+.floats { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.float { position: absolute; bottom: 0; font-size: 2.2rem; line-height: 1; }
+.reactions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn.react { background: transparent; border-color: #6b5fa3; padding: 0 12px; min-width: 52px; }
+.btn.react:hover { background: var(--panel-hover); }
+.btn.react .face { font-size: 1.3rem; line-height: 1; }
+.btn.react .n { font-variant-numeric: tabular-nums; font-weight: 500; color: var(--text-soft); }
+.btn.react .n:empty { display: none; }
+
+.inline-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; max-width: 760px; }
+.request-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 760px; }
+.request-form .wide { grid-column: 1 / -1; }
+.request-form .btn { justify-self: start; }
+.board, .request-list { list-style: none; margin: 0; padding: 0; display: grid; max-width: 760px; }
+.board li, .request-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.board:empty, .request-list:empty { display: none; }
+.board .who, .request-list .who { font-weight: 600; overflow-wrap: anywhere; }
+.board .said { overflow-wrap: anywhere; }
+.board .when { margin-left: auto; font-variant-numeric: tabular-nums; }
+.request-list .state-pill { margin-left: auto; }
+.request-list p { flex-basis: 100%; overflow-wrap: anywhere; }
+.videos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 14px; }
+.videos figure { margin: 0; display: grid; gap: 8px; }
+.videos video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: var(--radius-sm); border: 1px solid var(--line); }
+.videos figcaption { display: flex; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
+
+.dialog { width: min(460px, calc(100% - 32px)); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+.dialog::backdrop { background: rgba(7, 6, 15, .75); }
+.dialog form { display: grid; gap: 16px; }
+.dialog h2 { font-size: 1.25rem; }
+.dialog fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.dialog legend { color: var(--text-soft); font-size: .9rem; padding: 0; }
+.choices { display: grid; }
+.choices label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.choices input { width: 20px; height: 20px; min-height: 0; flex: none; accent-color: var(--violet); }
+
+/* ---------- admin ---------- */
+#problem-cards { display: grid; gap: 12px; }
+.request-what { display: grid; gap: 2px; overflow-wrap: anywhere; min-width: 200px; }
+a.btn { text-decoration: none; }
+.admin { width: min(1200px, 100%); margin: 0 auto; padding: clamp(12px, 2.5vw, 28px); display: grid; gap: 28px; }
+.admin section { display: grid; gap: 12px; }
+.admin h2 { font-size: 1.15rem; }
+.section-head { display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.create { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 12px; align-items: end; }
+.new-pin { display: grid; gap: 10px; border-color: var(--violet); }
+.new-pin .pin { font-size: 2rem; font-weight: 700; letter-spacing: .15em; font-variant-numeric: tabular-nums; }
+.share-text { background: var(--bg-soft); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; overflow-wrap: anywhere; }
+.row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.answers { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; }
+/* On/off switch: the one control that affects every viewer, so it sits first.
+   When off, the panel takes the danger tint so the state is obvious at a glance. */
+.admin .access { display: flex; justify-content: space-between; align-items: center; gap: 12px 20px; flex-wrap: wrap; }
+.access > div { display: grid; gap: 4px; flex: 1 1 280px; }
+.access[data-off="true"] { border-color: #5b2333; background: #1e0f1f; }
+.access[data-off="true"] h2 { color: var(--danger); }
+.limit { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.limit input { width: 80px; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { color: var(--text-soft); font-weight: 500; font-size: .85rem; background: var(--bg-soft); }
+tr:last-child td { border-bottom: 0; }
+td.num { font-variant-numeric: tabular-nums; }
+.empty { padding: 18px 14px; color: var(--text-soft); }
+.state-pill { font-size: .85rem; padding: 2px 8px; border-radius: 5px; border: 1px solid var(--line); white-space: nowrap; }
+.state-pill.active { color: var(--green); border-color: #1d5c46; }
+.state-pill.expired, .state-pill.revoked { color: var(--text-soft); }
+.tabs { display: flex; gap: 6px; }
+.tabs .btn { background: transparent; border-color: var(--line); font-weight: 500; }
+.tabs .btn[aria-selected="true"] { background: var(--panel-hover); border-color: var(--violet); font-weight: 600; }
+.cams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px; }
+.cams figure { margin: 0; display: grid; gap: 6px; }
+.cams img { width: 100%; aspect-ratio: 16/9; object-fit: cover; background: #000; border-radius: var(--radius-sm); border: 1px solid var(--line); }
+.cams figcaption { color: var(--text-soft); font-size: .9rem; }
+/* Print pictures: one card per print, a column per stage. Pictures keep the
+   camera's 16:9 so the three stages line up for comparison. */
+#prints { display: grid; gap: 12px; }
+.print-card { display: grid; gap: 14px; }
+.print-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; flex-wrap: wrap; }
+.print-title { display: grid; gap: 2px; min-width: 0; }
+.print-title h3 { font-size: 1.05rem; overflow-wrap: anywhere; }
+.print-stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.print-stage { display: grid; gap: 8px; align-content: start; }
+.stage-name { font-weight: 600; font-size: .95rem; }
+.shot-missing { color: var(--text-soft); border: 1px dashed var(--line); border-radius: var(--radius-sm);
+  aspect-ratio: 16 / 9; display: grid; place-items: center; text-align: center; padding: 8px; font-size: .9rem; }
+.shot { position: relative; display: block; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--line); }
+.shot:hover { border-color: var(--violet); }
+.shot img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; }
+.shot-cam { position: absolute; left: 6px; bottom: 6px; font-size: .8rem; padding: 1px 6px; border-radius: 4px;
+  background: rgba(7, 6, 15, .8); color: var(--text); }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--panel-hover);
+  border: 1px solid var(--violet); border-radius: var(--radius-sm); padding: 10px 16px; max-width: calc(100% - 32px); }
+
+/* ---------- small screens ---------- */
+@media (max-width: 760px) {
+  .btn.small { min-height: 44px; }
+  .menu { position: static; }
+  .topbar { position: relative; }
+  .menu-panel { left: 14px; right: 14px; width: auto; top: calc(100% - 4px); }
+  .stage.both { grid-template-columns: 1fr; }
+  .model-box { min-height: min(110vw, 70vh); }
+  .create { grid-template-columns: 1fr 1fr; }
+  .answers { grid-template-columns: 1fr; }
+  .create .field:first-child, .create .btn { grid-column: 1 / -1; }
+  .cams { grid-template-columns: 1fr; }
+  /* Phones: keep the three stages side by side as thumbnails; tap one for full size. */
+  .print-stages { gap: 8px; }
+  .print-stage { gap: 6px; }
+  .stage-name { font-size: .8rem; }
+  .shot-missing { font-size: .75rem; }
+  .shot-cam { font-size: .7rem; left: 4px; bottom: 4px; }
+  .brand span { display: none; }
+  /* Admin: the print's name gets its own line under the title. */
+  .topbar:has(#print-line) { flex-wrap: wrap; }
+  .topbar:has(#print-line) .topbar-end { display: contents; }
+  #print-line { order: 1; flex-basis: 100%; overflow-wrap: anywhere; }
+  .login { padding: 26px 20px; }
+  .inline-form, .request-form { grid-template-columns: 1fr; }
+  .reactions { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .btn.react { padding: 0 2px; min-width: 0; gap: 4px; }
+  .request-form .btn { justify-self: stretch; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bar span { transition: width .6s ease; }
+  .float { animation: rise 2.6s ease-out forwards; }
+}
+@keyframes rise {
+  from { transform: translateY(0); opacity: 1; }
+  70% { opacity: 1; }
+  to { transform: translateY(-260px); opacity: 0; }
+}

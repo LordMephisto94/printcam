@@ -1,0 +1,20 @@
+# Try PrintCam with a pretend printer:  docker compose -f compose.demo.yaml up --build
+# It only answers on this computer, because its password is public.
+name: printcam-demo
+services:
+  fake-printer:
+    build: demo
+    init: true
+  printcam:
+    build: .
+    init: true
+    depends_on:
+      - fake-printer
+    environment:
+      PRINTCAM_CONFIG: /demo/config.toml
+    ports:
+      - "127.0.0.1:8090:8090"
+      - "127.0.0.1:8091:8091"
+    volumes:
+      - ./demo:/demo:ro
+      - ./config:/config:ro

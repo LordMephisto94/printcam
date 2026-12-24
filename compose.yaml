@@ -1,0 +1,32 @@
+services:
+  printcam:
+    build: .
+    image: printcam
+    container_name: printcam
+    init: true
+    restart: unless-stopped
+    ports:
+      # Port taken? Change the number on the LEFT, like "9090:8090".
+      - "8090:8090"   # the page your friends watch
+      - "8091:8091"   # your admin page. Never open this one to the internet.
+    volumes:
+      - ./config:/config
+      - data:/data
+    # Webcam plugged straight into this computer? Remove the # from the next two lines.
+    # devices:
+    #   - /dev/video0
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - printcam
+
+volumes:
+  data:
+
+networks:
+  printcam:
+    ipam:
+      config:
+        # Fixed, so PrintCam knows which address is this computer (config.py, trusted_proxies).
+        - subnet: 172.31.255.0/28
+          gateway: 172.31.255.1

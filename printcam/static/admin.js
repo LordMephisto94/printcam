@@ -1,0 +1,546 @@
+const $ = (id) => document.getElementById(id);
+let publicUrl = '';
+let logTab = 'views';
+let cameras = [];
+
+// ---------- formatting ----------
+const dateFmt = new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'});
+const when = (ts) => (ts ? dateFmt.format(new Date(ts * 1000)) : '');
+function dur(s) {
+  s = Math.max(0, Math.round(s || 0));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  if (h) return `${h}h ${String(m).padStart(2, '0')}m`;
+  if (m) return `${m}m ${String(sec).padStart(2, '0')}s`;
+  return `${sec}s`;
+}
+function bytes(n) {
+  n = n || 0;
+  if (n >= 1e9) return `${(n / 1e9).toFixed(2)} GB`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
+  return `${Math.round(n / 1e3)} KB`;
+}
+
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  clearTimeout(toast.tid);
+  toast.tid = setTimeout(() => t.classList.add('hidden'), 3500);
+}
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401) location.reload();  // signed out: the sign-in page takes over
+  if (!r.ok) throw new Error(data.error || `Request failed (${r.status})`);
+  return data;
+}
+
+// ---------- tables ----------
+function table(container, headers, rows, emptyText) {
+  const box = $(container);
+  // Keep keyboard focus on the same control across the 5-second refresh.
+  const focusKey = box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  if (!rows.length) {
+    const p = document.createElement('p');
+    p.className = 'empty';
+    p.textContent = emptyText;
+    box.replaceChildren(p);
+    return;
+  }
+  const t = document.createElement('table');
+  const thead = t.createTHead().insertRow();
+  for (const h of headers) {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = h;
+    thead.appendChild(th);
+  }
+  const body = t.createTBody();
+  for (const cells of rows) {
+    const tr = body.insertRow();
+    for (const c of cells) {
+      const td = tr.insertCell();
+      if (c instanceof Node) td.appendChild(c);
+      else if (c && typeof c === 'object') { td.textContent = c.text; if (c.cls) td.className = c.cls; }
+      else td.textContent = c ?? '';
+    }
+  }
+  box.replaceChildren(t);
+  if (focusKey) box.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus();
+}
+
+function pill(state) {
+  const s = document.createElement('span');
+  s.className = `state-pill ${state}`;
+  s.textContent = {active: 'Active', expired: 'Expired', revoked: 'Revoked'}[state] || state;
+  return s;
+}
+
+function button(text, cls, onClick, key) {
+  const b = document.createElement('button');
+  if (key) b.dataset.key = key;
+  b.type = 'button';
+  b.className = `btn small ${cls}`;
+  b.textContent = text;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+// ---------- overview ----------
+function renderLive(live) {
+  table('live', ['Who', 'Device', 'IP address', 'Cameras', 'Watching for', 'Data used', ''],
+    live.map((v) => [v.label, v.device, v.ip, v.cameras.join(', ') || 'Starting', {text: dur(v.seconds), cls: 'num'},
+      {text: bytes(v.bytes), cls: 'num'},
+      button('Remove', 'danger', async () => {
+        if (!confirm(`Remove ${v.label} from the stream? Their PIN still works unless you revoke it too.`)) return;
+        try { await api(`/api/live/${v.id}/kick`, {}); toast(`${v.label} was removed.`); refresh(); } catch (e) { toast(e.message); }
+      }, `kick-${v.id}`)]),
+    'Nobody is watching right now.');
+}
+
+function renderPins(pins) {
+  table('pins', ['Who', 'PIN', 'Status', 'Expires', 'Last watched', 'Total watched', ''],
+    pins.map((p) => {
+      const actions = document.createElement('div');
+      actions.className = 'row-actions';
+      if (p.state === 'active') {
+        actions.appendChild(button('Copy message', 'quiet', () => copy(shareText(p.pin, p.expires_at)), `copy-${p.id}`));
+        actions.appendChild(button('Revoke', 'danger', async () => {
+          if (!confirm(`Revoke the PIN for ${p.label}? Anyone using it is disconnected straight away.`)) return;
+          try { await api(`/api/pins/${p.id}/revoke`, {}); toast(`PIN for ${p.label} revoked.`); refresh(); } catch (e) { toast(e.message); }
+        }, `revoke-${p.id}`));
+      } else {
+        actions.appendChild(button('Remove', 'quiet', async () => {
+          try { await api(`/api/pins/${p.id}/delete`, {}); toast('PIN removed. Its history stays in the log.'); refresh(); } catch (e) { toast(e.message); }
+        }, `delete-${p.id}`));
+      }
+      const watching = p.watching ? ` (watching now)` : '';
+      return [p.label + watching, {text: p.pin, cls: 'num'}, pill(p.state), p.expires_at ? when(p.expires_at) : 'Never',
+        p.last_watched ? when(p.last_watched) : 'Not yet', {text: p.view_count ? `${dur(p.watch_seconds)} over ${p.view_count} visit${p.view_count > 1 ? 's' : ''}` : '', cls: 'num'},
+        actions];
+    }),
+    'No PINs yet. Create one above and send it to a friend.');
+}
+
+function renderPrintLine(s) {
+  const el = $('print-line');
+  if (!s || !s.available) { el.textContent = 'Printer status unavailable'; return; }
+  el.textContent = s.state === 'printing' ? `Printing ${s.file}: ${Math.round(s.progress * 100)}%`
+    : s.state === 'standby' ? 'Printer idle' : `Printer ${s.state}`;
+}
+
+async function refresh() {
+  try {
+    const o = await api('/api/overview');
+    publicUrl = o.public_url;
+    $('public-url').textContent = publicUrl.replace(/^https?:\/\//, '');
+    if (document.activeElement !== $('limit')) $('limit').value = o.max_viewers;
+    renderAccess(o.cameras_off);
+    renderModelAccess(o.model_hidden);
+    liveCount = o.live.length;
+    renderLive(o.live);
+    renderPins(o.pins);
+    renderPrintLine(o.status);
+  } catch (e) {
+    $('live').innerHTML = '';
+    const p = document.createElement('p');
+    p.className = 'empty';
+    p.textContent = `Couldn't load the admin data: ${e.message}. Retrying.`;
+    $('live').appendChild(p);
+  }
+}
+
+// ---------- cameras on/off ----------
+let camerasOff = false;
+let liveCount = 0;
+
+function renderAccess(off) {
+  camerasOff = off;
+  $('access').dataset.off = String(off);
+  $('h-access').textContent = off ? 'Cameras are off' : 'Cameras are on';
+  $('access-text').textContent = off
+    ? 'Nobody can watch. PINs still work, and anyone who leaves the page open sees the picture again when you turn the cameras back on. The camera check below still works for you.'
+    : 'Anyone with an active PIN can watch.';
+  const b = $('access-btn');
+  b.textContent = off ? 'Turn cameras on' : 'Turn cameras off';
+  b.className = off ? 'btn' : 'btn danger';
+}
+
+$('access-btn').addEventListener('click', async () => {
+  const turnOff = !camerasOff;
+  if (turnOff && liveCount && !confirm(`Turn the cameras off? ${liveCount === 1 ? 'The person' : `The ${liveCount} people`} watching now lose the picture straight away.`)) return;
+  const b = $('access-btn');
+  b.disabled = true;
+  try {
+    const r = await api('/api/access', {off: turnOff});
+    renderAccess(r.cameras_off);
+    toast(r.cameras_off ? 'Cameras are off. Nobody can watch.' : 'Cameras are back on.');
+    refresh();
+    loadLog();
+  } catch (e) { toast(e.message); } finally { b.disabled = false; }
+});
+
+// ---------- 3D view on/off ----------
+let modelHidden = false;
+function renderModelAccess(hidden) {
+  $('model-access').classList.toggle('hidden', hidden === null || hidden === undefined);
+  modelHidden = Boolean(hidden);
+  $('h-model').textContent = modelHidden ? '3D view is hidden' : '3D view is on';
+  $('model-text').textContent = modelHidden
+    ? 'Viewers only get the cameras, until you show it again.'
+    : 'Viewers see the model being printed. Someone determined could copy its shape, so hide it for private prints.';
+  $('model-btn').textContent = modelHidden ? 'Show 3D view' : 'Hide 3D view';
+}
+$('model-btn').addEventListener('click', async () => {
+  $('model-btn').disabled = true;
+  try {
+    const r = await api('/api/model', {hidden: !modelHidden});
+    renderModelAccess(r.model_hidden);
+    toast(r.model_hidden ? '3D view hidden. Open pages drop it within 15 seconds.' : '3D view is back on.');
+  } catch (e) { toast(e.message); } finally { $('model-btn').disabled = false; }
+});
+
+// ---------- log ----------
+const EVENT_TEXT = {
+  cameras_off: 'Cameras turned off', cameras_on: 'Cameras turned back on', print_deleted: 'Print pictures deleted',
+  login_ok: 'Signed in', login_failed: 'Wrong PIN', login_expired: 'Expired PIN used', ip_locked: 'IP address locked out',
+  viewer_limit: 'Turned away (viewer limit)', pin_created: 'PIN created', pin_revoked: 'PIN revoked', pin_removed: 'PIN removed',
+  camera_report: 'Camera problem', camera_focus: 'Camera refocused', admin_login: 'Admin signed in', admin_login_failed: 'Wrong admin password', timelapse_failed: "Timelapse couldn't be made",
+  request_new: 'Print request', request_answered: 'Request answered',
+  viewer_removed: 'Viewer removed', setting_changed: 'Setting changed',
+  stream_drop: 'Camera stream dropped', player_error: 'Player problem on their device',
+};
+
+async function loadLog() {
+  try {
+    const l = await api('/api/log?limit=150');
+    if (logTab === 'views') {
+      table('log', ['Who', 'Started', 'Watched for', 'How it ended', 'Device', 'IP address', 'Cameras', 'Data used'],
+        l.views.map((v) => [v.label, when(v.started_at), {text: dur((v.ended_at || v.last_seen) - v.started_at), cls: 'num'},
+          v.live ? 'Still watching' : (v.end_reason || ''), v.device, v.ip, v.cameras.join(', '), {text: bytes(v.bytes), cls: 'num'}]),
+        'No viewing sessions logged yet.');
+    } else {
+      table('log', ['When', 'What', 'Who', 'IP address', 'Details'],
+        l.events.map((e) => [when(e.ts), EVENT_TEXT[e.kind] || e.kind, e.label || '', e.ip || '', e.detail || '']),
+        'Nothing logged yet.');
+    }
+  } catch (e) {
+    table('log', [], [], `Couldn't load the history: ${e.message}`);
+  }
+}
+
+for (const [id, tab] of [['tab-views', 'views'], ['tab-events', 'events']]) {
+  $(id).addEventListener('click', () => {
+    logTab = tab;
+    $('tab-views').setAttribute('aria-selected', String(tab === 'views'));
+    $('tab-events').setAttribute('aria-selected', String(tab === 'events'));
+    loadLog();
+  });
+}
+
+// ---------- create PIN ----------
+function shareText(pin, expiresAt) {
+  const until = expiresAt ? ` It works until ${when(expiresAt)}.` : '';
+  return `Watch my 3D printer live at ${publicUrl} with PIN ${pin}.${until}`;
+}
+
+async function copy(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Message copied.');
+  } catch {
+    toast("Couldn't copy here. Select the text and copy it by hand.");
+  }
+}
+
+$('create-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('create-error').textContent = '';
+  const label = $('label').value.trim();
+  if (!label) { $('create-error').textContent = "Add a name so you know who the PIN is for."; $('label').focus(); return; }
+  const btn = e.submitter;
+  btn.disabled = true;
+  try {
+    const r = await api('/api/pins', {label, length: Number($('length').value), expires_in: $('expires').value ? Number($('expires').value) : null});
+    $('new-pin-for').textContent = `New PIN for ${r.label}`;
+    $('new-pin-value').textContent = r.pin;
+    $('share-text').textContent = shareText(r.pin, r.expires_at);
+    $('new-pin').classList.remove('hidden');
+    $('copy').onclick = () => copy($('share-text').textContent);
+    $('label').value = '';
+    refresh();
+    loadLog();
+  } catch (err) {
+    $('create-error').textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('limit-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const r = await api('/api/settings', {max_viewers: Number($('limit').value)});
+    toast(`Viewer limit set to ${r.max_viewers}.`);
+    $('limit').blur();
+  } catch (err) { toast(err.message); }
+});
+
+// ---------- print pictures ----------
+const STAGES = [
+  {key: 'start', name: 'Start', later: 'Taken at 3%'},
+  {key: 'middle', name: 'Halfway', later: 'Taken at 50%'},
+  {key: 'end', name: 'End', later: 'Taken when it finishes'},
+];
+const OUTCOME_TEXT = {finished: 'Finished', cancelled: 'Cancelled', error: 'Stopped with an error',
+  interrupted: 'Replaced by another print', ended: 'Ended'};
+let printsJson = '';
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function printCard(p, camNames) {
+  const card = el('article', 'panel print-card');
+  const head = el('div', 'print-head');
+  const title = el('div', 'print-title');
+  title.append(el('h3', '', p.file));
+  const running = p.ended_at == null;
+  const length = dur((p.ended_at || Date.now() / 1000) - p.started_at);
+  title.append(el('p', 'muted', `${when(p.started_at)} · ${running ? `running for ${length}` : length} · ${running ? 'Printing now' : (OUTCOME_TEXT[p.outcome] || p.outcome)}`));
+  head.append(title);
+  if (!running) {
+    head.append(button('Delete', 'danger', async () => {
+      if (!confirm(`Delete the pictures and timelapses of ${p.file}? This can't be undone.`)) return;
+      try { await api(`/api/prints/${p.id}/delete`, {}); toast('Pictures deleted.'); loadPrints(); } catch (e) { toast(e.message); }
+    }, `del-print-${p.id}`));
+  }
+  card.append(head);
+
+  const grid = el('div', 'print-stages');
+  for (const s of STAGES) {
+    const shots = p.shots.filter((x) => (s.key === 'end' ? x.stage === 'finish' || x.stage === 'stopped' : x.stage === s.key));
+    const col = el('div', 'print-stage');
+    const label = shots.length && shots[0].stage === 'stopped' ? 'When it stopped' : s.name;
+    col.append(el('p', 'stage-name', shots.length ? `${label}, ${Math.round(shots[0].progress * 100)}% · ${when(shots[0].ts)}` : label));
+    if (!shots.length) col.append(el('p', 'shot-missing', running ? s.later : 'No picture taken'));
+    for (const name of camNames) {
+      const shot = shots.find((x) => x.cam === name);
+      if (!shot) continue;
+      const a = el('a', 'shot');
+      a.href = `/api/shots/${shot.id}`;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      const img = el('img');
+      img.loading = 'lazy';
+      img.src = a.href;
+      img.alt = `${name} camera, ${label.toLowerCase()} of ${p.file}`;
+      a.append(img, el('span', 'shot-cam', name));
+      a.setAttribute('aria-label', `Open the ${name.toLowerCase()} camera picture full size`);
+      col.append(a);
+    }
+    grid.append(col);
+  }
+  card.append(grid);
+  if (p.timelapses.length) {
+    const list = el('div', 'row-actions');
+    for (const t of p.timelapses) {
+      const a = el('a', 'btn quiet small', `${t.cam} timelapse, ${Math.round(t.seconds)}s (${bytes(t.bytes)})`);
+      a.href = `/api/timelapse/${t.id}`;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      list.append(a);
+    }
+    card.append(list);
+  }
+  return card;
+}
+
+async function loadPrints() {
+  const box = $('prints');
+  try {
+    const r = await api('/api/prints');
+    const json = JSON.stringify(r);
+    if (json === printsJson) return;  // unchanged: don't rebuild under the user's focus
+    printsJson = json;
+    const focusKey = box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    if (!r.prints.length) {
+      box.replaceChildren(el('p', 'empty panel', 'No prints recorded yet. Pictures appear here from the next print you start.'));
+      return;
+    }
+    box.replaceChildren(...r.prints.map((p) => printCard(p, r.cameras)));
+    if (focusKey) box.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus();
+  } catch (e) {
+    printsJson = '';
+    box.replaceChildren(el('p', 'empty panel', `Couldn't load the print pictures: ${e.message}. Retrying.`));
+  }
+}
+
+// ---------- camera check ----------
+function buildCams(names) {
+  cameras = Object.entries(names).map(([id, name]) => [id, `${name} camera`]);
+  for (const [id, name] of cameras) {
+    const f = document.createElement('figure');
+    const img = document.createElement('img');
+    img.alt = `Latest picture from the ${name.toLowerCase()}`;
+    img.dataset.cam = id;
+    const cap = document.createElement('figcaption');
+    cap.textContent = name;
+    img.addEventListener('error', () => { cap.textContent = `${name}: no picture right now`; });
+    img.addEventListener('load', () => { cap.textContent = `${name}, ${new Date().toLocaleTimeString()}`; });
+    const actions = document.createElement('div');
+    actions.className = 'row-actions';
+    actions.dataset.actions = id;
+    f.append(img, cap, actions);
+    $('cams').appendChild(f);
+  }
+  refreshCams();
+}
+function refreshCams() {
+  for (const img of $('cams').querySelectorAll('img')) img.src = `/api/snapshot/${img.dataset.cam}?t=${Date.now()}`;
+}
+
+// ---------- camera problems, requests, guesses ----------
+let inboxJson = '';
+
+function camActions(cam, key) {
+  const out = [];
+  if (cam.autofocus) {
+    out.push(button('Autofocus', 'quiet', async (e) => {
+      const b = e.currentTarget;
+      b.disabled = true;
+      try { await api(`/api/focus/${cam.id}`, {}); toast(`${cam.name} camera is refocusing.`); setTimeout(refreshCams, 6000); }
+      catch (err) { toast(err.message); } finally { b.disabled = false; }
+    }, `${key}-focus-${cam.id}`));
+  }
+  if (cam.power) {
+    const a = el('a', 'btn quiet small', 'Open power control');
+    a.href = cam.power;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.dataset.key = `${key}-power-${cam.id}`;
+    out.push(a);
+  }
+  return out;
+}
+
+function reportCard(r, cam) {
+  const card = el('article', 'panel print-card');
+  const text = el('div', 'print-title');
+  text.append(el('h3', '', `${r.cam_name} camera is ${r.text}`));
+  text.append(el('p', 'muted', `Reported by ${r.label}, ${when(r.last_at)}${r.times > 1 ? `, ${r.times} reports` : ''}${r.action ? `. PrintCam: ${r.action}` : ''}`));
+  const actions = el('div', 'row-actions');
+  actions.append(...camActions(cam, `rep${r.id}`), button('Mark fixed', '', async () => {
+    try { await api(`/api/reports/${r.id}/resolve`, {}); loadInbox(); } catch (e) { toast(e.message); }
+  }, `fixed-${r.id}`));
+  card.append(text, actions);
+  return card;
+}
+
+const REQUEST_STATE = {new: 'New', approved: 'Approved', declined: 'Declined', printed: 'Printed'};
+function requestRow(r) {
+  const what = el('div', 'request-what');
+  what.append(el('strong', '', r.title));
+  if (r.link) {
+    const a = el('a', '', r.link);
+    a.href = r.link;  // the server only stores http(s) links
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    what.append(a);
+  }
+  if (r.note) what.append(el('span', 'muted', r.note));
+  if (r.reply) what.append(el('span', 'muted', `You replied: ${r.reply}`));
+  const actions = el('div', 'row-actions');
+  const act = (text, cls, state, ask) => actions.append(button(text, cls, async () => {
+    let reply;
+    if (ask) {
+      reply = prompt(ask);
+      if (reply === null) return;
+    }
+    if (state === 'deleted' && !confirm(`Delete the request for ${r.title}?`)) return;
+    try { await api(`/api/requests/${r.id}`, {state, reply}); loadInbox(); loadLog(); } catch (e) { toast(e.message); }
+  }, `req-${state}-${r.id}`));
+  if (r.state === 'new') {
+    act('Approve', '', 'approved', `Message for ${r.label} (optional):`);
+    act('Decline', 'danger', 'declined', `Reason for ${r.label} (optional):`);
+  } else {
+    if (r.state === 'approved') act('Mark printed', '', 'printed');
+    act('Delete', 'quiet', 'deleted');
+  }
+  const state = el('span', `state-pill ${r.state === 'approved' || r.state === 'printed' ? 'active' : ''}`, REQUEST_STATE[r.state] || r.state);
+  return [what, r.label, when(r.created_at), state, actions];
+}
+
+let guessPrint = null;
+function renderGuesses(g) {
+  $('guess-section').classList.toggle('hidden', !g);
+  if (!g) return;
+  $('guess-note').textContent = `${g.file}. ${g.words.length ? `Counts as right: ${g.words.join(', ')}.` : "The file name doesn't say what it is, so add an answer below."}`;
+  // Don't overwrite an answer that's being typed; a new print starts with its own.
+  if (guessPrint !== g.print || document.activeElement !== $('answers')) $('answers').value = g.extra;
+  guessPrint = g.print;
+  table('guesses', ['Name', 'Guess', 'When', 'Result', ''], g.rows.map((x) => {
+    const mark = (text, right) => button(text, 'quiet', async () => {
+      try { await api(`/api/prints/${g.print}/guesses/${x.pin_id}`, {right}); loadInbox(); } catch (e) { toast(e.message); }
+    }, `mark-${right}-${x.pin_id}`);
+    const actions = el('div', 'row-actions');
+    if (x.right !== true) actions.append(mark('Mark right', true));
+    if (x.right !== false) actions.append(mark('Mark wrong', false));
+    const result = x.right === null ? 'Needs checking' : x.won ? 'Right, winning' : x.right ? 'Right' : 'Wrong';
+    return [x.name, x.guess, when(x.at), `${result}${x.marked ? ' (your mark)' : ''}`, actions];
+  }), 'No guesses on this print yet.');
+}
+$('answers-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('answers-save').disabled = true;
+  try {
+    await api(`/api/prints/${guessPrint}/answers`, {extra: $('answers').value});
+    $('answers').blur();
+    toast('Answers saved.');
+    await loadInbox();
+  } catch (err) { toast(err.message); } finally { $('answers-save').disabled = false; }
+});
+
+async function loadInbox() {
+  try {
+    const d = await api('/api/inbox');
+    const json = JSON.stringify(d);
+    if (json === inboxJson) return;  // unchanged: keep focus and scroll where they are
+    inboxJson = json;
+    const waiting = d.reports.length + d.requests.filter((r) => r.state === 'new').length;
+    document.title = waiting ? `(${waiting}) PrintCam admin` : 'PrintCam admin';
+
+    const focusKey = document.activeElement?.dataset?.key;
+    $('problems').classList.toggle('hidden', !d.reports.length);
+    $('problem-cards').replaceChildren(...d.reports.map((r) => reportCard(r, d.cameras.find((c) => c.id === r.cam) || {})));
+    table('requests', ['What', 'Who', 'Sent', 'Status', ''], d.requests.map(requestRow),
+      'No requests yet. Friends can send one from the watch page.');
+    for (const c of d.cameras) document.querySelector(`[data-actions="${c.id}"]`)?.replaceChildren(...camActions(c, 'check'));
+
+    renderGuesses(d.guess);
+    if (focusKey) document.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus();
+  } catch (e) {
+    inboxJson = '';
+    table('requests', [], [], `Couldn't load requests and camera problems: ${e.message}. Retrying.`);
+  }
+}
+
+$('logout').addEventListener('click', async () => {
+  await api('/api/logout', {}).catch(() => {});
+  location.reload();
+});
+// The camera boxes come first: the inbox adds its buttons to them.
+api('/api/overview').then((o) => buildCams(o.cameras)).catch((e) => toast(e.message)).finally(loadInbox);
+setInterval(loadInbox, 10000);
+refresh();
+loadLog();
+setInterval(refresh, 5000);
+setInterval(loadLog, 20000);
+loadPrints();
+setInterval(loadPrints, 30000);
+setInterval(refreshCams, 15000);

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>PrintCam admin sign-in</title>
+<link rel="icon" href="/static/favicon.png">
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/admin-login.js"></script>
+</head>
+<body>
+<main class="login-wrap">
+  <form class="login" id="login" novalidate>
+    <img src="/static/logo.svg" alt="PrintCam">
+    <div>
+      <h1>PrintCam admin</h1>
+      <p class="muted">Sign in with the admin password from setup.</p>
+    </div>
+    <div class="field">
+      <label for="password">Admin password</label>
+      <input id="password" type="password" autocomplete="current-password" required aria-describedby="error">
+    </div>
+    <p id="error" class="error-text" role="alert" aria-live="assertive"></p>
+    <button class="btn" type="submit" id="go">Sign in</button>
+    <small>Forgot it? The README shows how to set a new one.</small>
+  </form>
+</main>
+</body>
+</html>

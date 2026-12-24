@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>PrintCam</title>
+<link rel="icon" href="/static/favicon.png">
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/login.js"></script>
+</head>
+<body>
+<main class="login-wrap">
+  <form class="login" id="login" novalidate>
+    <img src="/static/logo.svg" alt="PrintCam">
+    <div>
+      <h1>Watch the printer live</h1>
+      <p class="muted">Enter the PIN you were sent to see the printer and how the current print is going.</p>
+    </div>
+    <div class="field">
+      <label for="pin">PIN</label>
+      <input id="pin" class="pin-input" name="pin" inputmode="numeric" autocomplete="one-time-code"
+             pattern="[0-9]{6,8}" maxlength="8" required aria-describedby="pin-error">
+    </div>
+    <p id="pin-error" class="error-text" role="alert" aria-live="assertive"></p>
+    <button class="btn" type="submit" id="go">Watch live</button>
+    <small>Your visit is logged (PIN, time and IP address) so the owner can see who's watching.</small>
+  </form>
+</main>
+</body>
+</html>
