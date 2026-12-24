@@ -34,3 +34,46 @@ jobs:
           done
       - if: failure()
         run: docker compose -f compose.demo.yaml logs
+  installer:
+    name: One-line install
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck install.sh entrypoint.sh
+      - name: Install, answer the questions, then update
+        env:
+          PRINTCAM_REPO: ${{ github.workspace }}
+        run: |
+          git checkout -B main
+          docker build -q -t fake-printer demo
+          docker run -d --name fake-printer fake-printer
+          printer=$(docker inspect -f '{{.NetworkSettings.IPAddress}}' fake-printer)
+          [ -n "$printer" ] || printer=$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' fake-printer)
+          sudo apt-get install -yq expect >/dev/null
+          cat > answers <<EOF
+          set timeout 240
+          spawn sh -c "cat install.sh | sh"
+          expect "Printer address" { send "$printer\r" }
+          expect "Width x depth" { send "\r" }
+          expect "Use it?" { send "\r" }
+          expect "Name for this" { send "\r" }
+          expect "Use it?" { send "\r" }
+          expect "Name for this" { send "\r" }
+          expect "Add another" { send "\r" }
+          expect "Admin password" { send "\r" }
+          expect "PrintCam is running" { expect eof; exit 0 }
+          exit 1
+          EOF
+          expect answers
+          before=$(sudo md5sum ~/printcam/config/config.toml)
+          sh install.sh
+          [ "$before" = "$(sudo md5sum ~/printcam/config/config.toml)" ]
+          curl -sf localhost:8091/ >/dev/null
+  installer-mac:
+    name: Installer on a Mac without Docker
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cat install.sh | sh 2>&1 | tee out || true
+          grep -q 'Install Docker Desktop' out

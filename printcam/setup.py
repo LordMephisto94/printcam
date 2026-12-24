@@ -288,6 +288,9 @@ def setup():
         os.rename(CONFIG_PATH, f"{CONFIG_PATH}.{time.strftime('%Y%m%d-%H%M%S')}.bak")
     write(config_text(url, key, bed, cameras, password))
     load()
+    if os.environ.get("PRINTCAM_INSTALLER"):  # install.sh starts it and shows the addresses
+        print("\nSaved.")
+        return
     print("\nAll set. Start PrintCam with:\n\n    docker compose up -d\n\n"
           "Then open the admin page. On this computer:  http://localhost:8091\n"
           "From another one, use this computer's address instead of localhost.\n")

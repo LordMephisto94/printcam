@@ -48,7 +48,7 @@ You need three things:
 
 ## Try the demo first
 
-It takes a few minutes and doesn't touch your printer. Do steps 1 and 2 below, then run:
+It takes a few minutes and doesn't touch your printer. Do [steps 1 and 2](#step-by-step) below, then run:
 
 ```bash
 docker compose -f compose.demo.yaml up --build
@@ -68,7 +68,27 @@ docker compose -f compose.demo.yaml down -v
 
 ## Set it up
 
-### Step 1: Install Docker
+### The quick way: one line
+
+For a Raspberry Pi, other Linux computers and Macs. **On a Mac**, install and start [Docker Desktop](https://www.docker.com/products/docker-desktop/) first. **On Windows**, use the [step by step](#step-by-step) way.
+
+Open a terminal on the computer that will run PrintCam, paste this and press Enter:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/LordMephisto94/printcam/main/install.sh | sh
+```
+
+It installs Docker if you don't have it (it asks first), downloads PrintCam into a `printcam` folder in your home folder, asks you [a few questions](#step-3-answer-a-few-questions) and starts it. The first time takes a few minutes. When it's done it shows the addresses to open, so go straight to [making your first PIN](#step-5-make-your-first-pin).
+
+Stopped halfway? Run the same line again. It carries on, and never replaces your settings.
+
+It's sensible to look at a script before you run it: [here's this one](install.sh).
+
+### Step by step
+
+The same thing by hand.
+
+#### Step 1: Install Docker
 
 **Raspberry Pi or other Linux.** Open a terminal and run these one at a time:
 
@@ -84,7 +104,7 @@ Now **log out and back in** (or restart), or the next steps will say "permission
 
 **Windows or Mac.** Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it.
 
-### Step 2: Download PrintCam
+#### Step 2: Download PrintCam
 
 ```bash
 git clone https://github.com/LordMephisto94/printcam.git
@@ -96,7 +116,7 @@ cd printcam
 
 No `git`? Press the green **Code** button at the top of this page, choose **Download ZIP**, unzip it, and open a terminal in that folder.
 
-### Step 3: Answer a few questions
+#### Step 3: Answer a few questions
 
 ```bash
 docker compose run --rm printcam setup
@@ -110,7 +130,7 @@ The first time takes a few minutes, because it builds PrintCam. Then it asks for
 
 It tests the printer and every camera as you go, so you'll know straight away if something's wrong.
 
-### Step 4: Start it
+#### Step 4: Start it
 
 ```bash
 docker compose up -d
@@ -118,7 +138,7 @@ docker compose up -d
 
 PrintCam now runs in the background, and starts again by itself when the computer restarts.
 
-### Step 5: Make your first PIN
+#### Step 5: Make your first PIN
 
 1. On the same computer, open <http://localhost:8091> and sign in with your admin password.
 2. Under **Give someone access**, type a name and press **Create PIN**.
@@ -139,7 +159,7 @@ Right now PrintCam only works at home. **Don't open ports on your router to chan
 
 ## Everyday jobs
 
-Run these in the `printcam` folder.
+Run these in the `printcam` folder (`cd ~/printcam` if you used the one line).
 
 | I want to... | Command |
 |---|---|
@@ -149,7 +169,7 @@ Run these in the `printcam` folder.
 | Change a setting | Edit `config/config.toml`, then `docker compose restart` |
 | See what PrintCam is doing | `docker compose logs --tail 50` |
 | Stop it | `docker compose down` |
-| Update to the newest version | `git pull` and then `docker compose up -d --build` |
+| Update to the newest version | Run the [one line](#the-quick-way-one-line) again, or `git pull` and then `docker compose up -d --build` |
 | Copy out all pictures, timelapses and PINs | `docker compose cp printcam:/data ./my-backup` |
 | Remove it with everything it saved | `docker compose down -v` |
 
@@ -166,7 +186,7 @@ docker compose run --rm printcam check
 <details>
 <summary><b>"permission denied" when I use docker</b></summary>
 
-Log out and back in after step 1. If it still happens, put `sudo` in front of the command.
+Log out and back in after installing Docker. If it still happens, put `sudo` in front of the command.
 </details>
 
 <details>
