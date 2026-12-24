@@ -46,11 +46,11 @@ jobs:
         run: |
           git checkout -B main
           docker build -q -t fake-printer demo
-          docker run -d --name fake-printer fake-printer
-          printer=$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' fake-printer)
+          docker run -d --network host fake-printer
+          printer=$(hostname -I | cut -d' ' -f1)
           sudo apt-get install -yq expect >/dev/null
           cat > answers <<EOF
-          set timeout 240
+          set timeout 60
           spawn sh -c "cat install.sh | sh"
           expect "Printer address" { send "$printer\r" }
           expect "Width x depth" { send "\r" }
