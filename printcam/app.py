@@ -1716,7 +1716,7 @@ async def status(request):
         raise web.HTTPUnauthorized()
     if cameras_off():
         return web.json_response({"error": "off"}, status=503)
-    st = dict(await fetch_status(request.app))
+    st = dict(await fetch_status(request.app), gauges=setting("gauges", {}))
     if game_state(s["pin_id"], st)["locked"]:
         st.update(file="", layer=None, layers=None, secret=True)
         return web.json_response(st)
@@ -1844,6 +1844,33 @@ async def admin_settings(request):
     set_setting("max_viewers", n)
     event("setting_changed", request.remote, None, f"viewer limit {n}")
     return web.json_response({"ok": True, "max_viewers": n})
+
+
+async def admin_gauges(request):
+    return web.json_response(setting("gauges", {}))
+
+
+async def admin_set_gauge(request):
+    """Where the progress bar sits on a camera's picture (static/gauge.js), or null for no bar."""
+    cam = request.match_info["cam"]
+    if cam not in CAMERAS:
+        raise web.HTTPNotFound()
+    place = (await request.json()).get("place")
+    gauges = setting("gauges", {})
+    if place is None:
+        gauges.pop(cam, None)
+    else:
+        try:
+            place = {k: round(float(place[k]), 4) for k in ("x1", "y1", "x2", "y2", "w")}
+        except (KeyError, TypeError, ValueError):
+            return web.json_response({"error": "That isn't a place for the bar."}, status=400)
+        if not all(0 <= v <= 1 for v in place.values()) or not 0 < place["w"] <= 0.2:
+            return web.json_response({"error": "The bar has to be inside the picture."}, status=400)
+        if abs(place["x1"] - place["x2"]) + abs(place["y1"] - place["y2"]) < 0.05:
+            return web.json_response({"error": "The two ends are too close together."}, status=400)
+        gauges[cam] = place
+    set_setting("gauges", gauges)
+    return web.json_response({"ok": True})
 
 
 async def admin_access(request):
@@ -2017,6 +2044,8 @@ def build_admin(public):
     app.router.add_post("/api/live/{id:\\d+}/kick", admin_kick)
     app.router.add_post("/api/settings", admin_settings)
     app.router.add_post("/api/access", admin_access)
+    app.router.add_get("/api/gauges", admin_gauges)
+    app.router.add_post("/api/gauge/{cam}", admin_set_gauge)
     app.router.add_post("/api/model", admin_model)
     app.router.add_get("/api/prints", admin_prints)
     app.router.add_get("/api/shots/{id:\\d+}", admin_shot)

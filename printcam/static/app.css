@@ -149,6 +149,26 @@ input:hover, select:hover { border-color: #3d3170; }
 .tile.held .tile-overlay.hidden { display: grid !important; }
 .tile:fullscreen { border: 0; border-radius: 0; }
 
+/* Progress bar drawn on a camera picture (gauge.js). Dark edge and outlined number: the picture behind can be any colour. */
+.gauge { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.gauge-edge { stroke: rgba(7, 6, 15, .85); }
+.gauge-track { stroke: #3a3163; }
+.gauge-text { fill: var(--text); font-size: 38px; font-weight: 700; font-variant-numeric: tabular-nums;
+  stroke: rgba(7, 6, 15, .9); stroke-width: 8px; stroke-linejoin: round; paint-order: stroke; }
+.tile, .cam-pic { container-type: inline-size; }
+@container (max-width: 600px) { .gauge-text { font-size: 54px; stroke-width: 11px; } }
+
+/* Placing it, on the admin page */
+.cam-pic { position: relative; }
+.cam-pic img { display: block; }
+.cam-pic:has(.gauge-end) .gauge-text { display: none; }  /* the top circle sits there */
+.gauge-end { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; cursor: grab; touch-action: none; display: grid; place-items: center; }
+.gauge-end::before { content: ""; width: 20px; height: 20px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px #07060f, inset 0 0 0 2px #07060f; }
+.gauge-tools { display: grid; gap: 8px; }
+.gauge-tools label { display: flex; align-items: center; gap: 10px; }
+.gauge-tools input { flex: 1; max-width: 260px; min-height: 32px; accent-color: var(--violet); }
+
 /* Cameras on the left, the model beside them. The camera column is only as wide
    as keeps two stacked 16:9 pictures inside the window. */
 .scene { display: grid; gap: 12px; }
@@ -280,7 +300,7 @@ td.num { font-variant-numeric: tabular-nums; }
 .tabs .btn { background: transparent; border-color: var(--line); font-weight: 500; }
 .tabs .btn[aria-selected="true"] { background: var(--panel-hover); border-color: var(--violet); font-weight: 600; }
 .cams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px; }
-.cams figure { margin: 0; display: grid; gap: 6px; }
+.cams figure { margin: 0; display: grid; gap: 6px; align-content: start; }
 .cams img { width: 100%; aspect-ratio: 16/9; object-fit: cover; background: #000; border-radius: var(--radius-sm); border: 1px solid var(--line); }
 .cams figcaption { color: var(--text-soft); font-size: .9rem; }
 /* Print pictures: one card per print, a column per stage. Pictures keep the
@@ -334,6 +354,7 @@ td.num { font-variant-numeric: tabular-nums; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .bar span { transition: width .6s ease; }
+  .tile .gauge-fill { transition: stroke-dasharray .6s ease; }
   .float { animation: rise 2.6s ease-out forwards; }
 }
 @keyframes rise {

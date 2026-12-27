@@ -145,6 +145,19 @@ def test_cameras_off_switch(viewer, admin):
     assert viewer("/api/status")[0] == 200
 
 
+def test_progress_bar_place(viewer, admin):
+    place = {"x1": 0.3, "y1": 0.5, "x2": 0.29, "y2": 0.2, "w": 0.03}
+    assert viewer("/api/status")[1]["gauges"] == {}
+    assert admin("/api/gauge/cam1", {"place": place})[0] == 200
+    assert viewer("/api/status")[1]["gauges"] == {"cam1": place} == admin("/api/gauges")[1]
+    for bad in ({}, {**place, "x1": 1.5}, {**place, "w": 0}, {**place, "y1": 0.2, "x1": 0.29}, {**place, "x1": float("nan")}, "x"):
+        assert admin("/api/gauge/cam1", {"place": bad})[0] == 400, bad
+    assert admin("/api/gauge/cam9", {"place": place})[0] == 404
+    assert viewer("/api/gauge/cam1", {"place": None})[0] == 404, "viewers can't move it"
+    assert admin("/api/gauge/cam1", {"place": None})[0] == 200
+    assert viewer("/api/status")[1]["gauges"] == {}
+
+
 def test_revoked_pin_stops_working(ports, admin):
     pin = admin("/api/pins", {"label": "Bob", "length": 8})[1]["pin"]
     b = Browser(ports[0])

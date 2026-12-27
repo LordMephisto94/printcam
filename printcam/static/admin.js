@@ -1,3 +1,5 @@
+import {makeGauge} from './gauge.js';
+
 const $ = (id) => document.getElementById(id);
 let publicUrl = '';
 let logTab = 'views';
@@ -388,6 +390,87 @@ async function loadPrints() {
   }
 }
 
+// ---------- progress bar on the picture ----------
+let gauges = {};
+const STARTER = {x1: .24, y1: .8, x2: .24, y2: .25, w: .03};
+
+/** Drag the two ends (or use the arrow keys) to line the bar up with the printer. */
+function gaugeTools(cam, pic) {
+  const tools = el('div', 'gauge-tools');
+  const live = makeGauge();
+  pic.appendChild(live.el);
+  let place = null;
+  const draw = () => live.set(place, .6);
+
+  const closed = (focus) => {
+    place = null;
+    draw();
+    for (const h of pic.querySelectorAll('.gauge-end')) h.remove();
+    const open = button(gauges[cam] ? 'Move progress bar' : 'Add progress bar', 'quiet', edit);
+    const row = el('div', 'row-actions');
+    row.appendChild(open);
+    tools.replaceChildren(row);
+    if (focus) open.focus();
+  };
+
+  const save = async (value, done) => {
+    try {
+      await api(`/api/gauge/${cam}`, {place: value});
+      gauges[cam] = value;
+      toast(done);
+      closed(true);
+    } catch (e) { toast(e.message); }
+  };
+
+  const end = (name, kx, ky) => {
+    const h = el('button', 'gauge-end');
+    h.type = 'button';
+    h.setAttribute('aria-label', `${name} of the bar. Drag it, or use the arrow keys.`);
+    const put = (x, y) => {
+      place[kx] = Math.min(1, Math.max(0, x));
+      place[ky] = Math.min(1, Math.max(0, y));
+      h.style.left = `${place[kx] * 100}%`;
+      h.style.top = `${place[ky] * 100}%`;
+      draw();
+    };
+    h.addEventListener('pointerdown', (e) => { h.setPointerCapture(e.pointerId); e.preventDefault(); h.focus(); });
+    h.addEventListener('pointermove', (e) => {
+      if (!h.hasPointerCapture(e.pointerId)) return;
+      const box = pic.getBoundingClientRect();
+      put((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
+    });
+    h.addEventListener('keydown', (e) => {
+      const step = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const by = e.shiftKey ? .02 : .003;
+      put(place[kx] + step[0] * by, place[ky] + step[1] * by);
+    });
+    pic.appendChild(h);
+    put(place[kx], place[ky]);
+    return h;
+  };
+
+  function edit() {
+    place = {...(gauges[cam] || STARTER)};
+    const first = end('Bottom', 'x1', 'y1');
+    end('Top', 'x2', 'y2');
+    const label = el('label', '', 'Width');
+    const range = document.createElement('input');
+    Object.assign(range, {type: 'range', min: .008, max: .1, step: .001, value: place.w});
+    range.addEventListener('input', () => { place.w = Number(range.value); draw(); });
+    label.appendChild(range);
+    const row = el('div', 'row-actions');
+    row.append(button('Save', '', () => save(place, 'Progress bar saved. Viewers see it while a print runs.')),
+      ...(gauges[cam] ? [button('Remove bar', 'danger', () => save(null, 'Progress bar removed.'))] : []),
+      button('Cancel', 'quiet', () => closed(true)));
+    tools.replaceChildren(el('p', 'muted', 'Drag the two circles to the bottom and top of where the bar should go. It shows 60% as an example.'), label, row);
+    first.focus({preventScroll: true});
+  }
+  closed();
+  return tools;
+}
+
 // ---------- camera check ----------
 function buildCams(names) {
   cameras = Object.entries(names).map(([id, name]) => [id, `${name} camera`]);
@@ -403,7 +486,9 @@ function buildCams(names) {
     const actions = document.createElement('div');
     actions.className = 'row-actions';
     actions.dataset.actions = id;
-    f.append(img, cap, actions);
+    const pic = el('div', 'cam-pic');
+    pic.appendChild(img);
+    f.append(pic, cap, actions, gaugeTools(id, pic));
     $('cams').appendChild(f);
   }
   refreshCams();
@@ -542,7 +627,7 @@ $('logout').addEventListener('click', async () => {
   location.reload();
 });
 // The camera boxes come first: the inbox adds its buttons to them.
-api('/api/overview').then((o) => buildCams(o.cameras)).catch((e) => toast(e.message)).finally(loadInbox);
+Promise.all([api('/api/overview'), api('/api/gauges')]).then(([o, g]) => { gauges = g; buildCams(o.cameras); }).catch((e) => toast(e.message)).finally(loadInbox);
 setInterval(loadInbox, 10000);
 refresh();
 loadLog();

@@ -1,6 +1,7 @@
 import './player.js';
 import {keepAwake} from './awake.js';
 import {startExtras, refreshExtras} from './extras.js';
+import {makeGauge} from './gauge.js';
 import {allowModel} from './model.js';
 import {syncPlayers} from './sync.js';
 
@@ -106,6 +107,7 @@ function buildViews() {
 function stopAll() {
   for (const p of document.querySelectorAll('cam-player')) p.stop();
   $('stage').replaceChildren();
+  bars = {};
 }
 
 function show(option) {
@@ -168,7 +170,10 @@ function tile(cam) {
     if (t.requestFullscreen) t.requestFullscreen().catch(() => {});
     else if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen();
   });
-  t.append(p, overlay, bar);
+  const g = makeGauge();
+  bars[cam] = g;
+  t.append(p, g.el, overlay, bar);
+  drawBars();
   p.src = `/api/ws?src=${encodeURIComponent(cam)}`;
   return t;
 }
@@ -214,7 +219,18 @@ const STATE_LINE = {
   error: 'Stopped with an error', standby: 'Not printing',
 };
 
+// The bar on the camera picture. It stays full after a print finishes, until the next one starts.
+let bars = {};
+let lastStatus = {};
+function drawBars() {
+  const s = lastStatus;
+  const on = s.available && ['printing', 'paused', 'complete'].includes(s.state);
+  for (const [cam, g] of Object.entries(bars)) g.set(on ? s.gauges?.[cam] : null, s.state === 'complete' ? 1 : s.progress);
+}
+
 function renderStatus(s) {
+  lastStatus = s;
+  drawBars();
   const box = $('status');
   box.setAttribute('aria-busy', 'false');
   box.replaceChildren();
