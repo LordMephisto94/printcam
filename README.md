@@ -13,6 +13,7 @@
 - **Live video** from one or more cameras, on one page
 - **A live 3D view** of the print that grows as the real one does, with the nozzle in the right place
 - **Progress, time left, layer and temperatures**
+- **A progress bar on the camera picture** that you can drag onto your printer's upright, so it fills up as the print goes
 - **PINs for friends.** You choose who can watch and for how long, and you can switch a PIN off, and back on, at any time
 - **Timelapses and pictures** of every print, made automatically
 - **Extras for friends:** reactions, print requests, and a "guess what's being printed" game

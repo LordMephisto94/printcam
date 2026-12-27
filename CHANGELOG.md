@@ -1,6 +1,6 @@
 # Changes
 
-## Not released yet
+## 1.1.0 (27 December 2026)
 
 - A progress bar on the camera picture. Add it under Camera check on the admin page and drag it onto your printer's upright.
 
