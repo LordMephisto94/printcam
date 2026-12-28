@@ -1,5 +1,9 @@
 # Changes
 
+## 1.3.0 (28 December 2026)
+
+- After 2 hours without a click, key press or mouse movement, the watch page asks "Are you still watching?" and pauses the video if nobody answers. This saves upload data and frees the viewing spot. It's on by default, and each viewer can turn it off under Settings.
+
 ## 1.2.0 (28 December 2026)
 
 - Viewers can choose SD, HD or Auto for cameras with an `hd_url`. Auto uses HD only when the picture is large, which saves upload speed.

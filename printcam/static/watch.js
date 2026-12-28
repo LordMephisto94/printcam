@@ -2,6 +2,7 @@ import './player.js';
 import {keepAwake} from './awake.js';
 import {startExtras, refreshExtras} from './extras.js';
 import {makeGauge} from './gauge.js';
+import {askWhenIdle} from './idle.js';
 import {allowModel} from './model.js';
 import {qualityButtons, TileVideo} from './quality.js';
 import {syncPlayers} from './sync.js';
@@ -17,6 +18,7 @@ let active = [];
 let videos = [];       // one TileVideo per camera on the page
 let ended = false;
 let off = false;       // owner switched the cameras off; the page waits and resumes by itself
+let idle = false;      // paused because nobody answered "still watching?"
 let current = null;    // the chosen view, restored when the cameras come back
 
 function fmtDur(s) {
@@ -36,7 +38,7 @@ function notice(title, text, btnText, action) {
   $('watch').classList.add('hidden');
   $('leave').classList.add('hidden');
   $('settings').classList.add('hidden');
-  if ($('game-ask').open) $('game-ask').close();
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
   $('hello').textContent = '';
   $('notice-title').textContent = title;
   $('notice-text').textContent = text;
@@ -55,7 +57,7 @@ function sessionEnded() {
 }
 
 function camerasOff() {
-  if (off) return;
+  if (off || idle) return;
   off = true;
   notice('The cameras are off for now',
     "The owner has switched them off. Keep this page open and the picture comes back by itself when they're turned on again.",
@@ -75,6 +77,21 @@ function camerasOn() {
   loadGallery();
   startExtras(cameras);
   refreshExtras();
+}
+
+// Leaves too, so the viewing spot is free for someone else.
+function pauseIdle() {
+  idle = true;
+  navigator.sendBeacon('/api/leave?why=idle');
+  notice('Paused to save data', "You didn't answer, so the video stopped. Pick up where the print is now whenever you like.",
+    'Keep watching', resume);
+}
+
+async function resume() {
+  if (!idle) return;
+  idle = false;
+  await beat();
+  if (!ended && !off) camerasOn();
 }
 
 function full(limit) {
@@ -193,7 +210,7 @@ function collectStats() {
 }
 
 async function beat() {
-  if (ended) return;
+  if (ended || idle) return;
   try {
     const r = await fetch('/api/heartbeat', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -271,7 +288,7 @@ function renderStatus(s) {
 }
 
 async function pollStatus() {
-  if (ended || off) return;
+  if (ended || off || idle) return;
   try {
     const r = await fetch('/api/status', {credentials: 'same-origin'});
     if (r.status === 401) return sessionEnded();
@@ -340,7 +357,7 @@ const dayFmt = new Intl.DateTimeFormat(undefined, {weekday: 'short', day: 'numer
 const fmtDay = (ts) => `on ${dayFmt.format(new Date(ts * 1000))}`;
 
 async function loadGallery() {
-  if (ended || off) return;
+  if (ended || off || idle) return;
   try {
     const r = await fetch('/api/print', {credentials: 'same-origin'});
     if (!r.ok) return;  // signed out or cameras off: the heartbeat handles those
@@ -365,6 +382,7 @@ async function start() {
   setInterval(pollStatus, 5000);
   setInterval(loadGallery, 30000);
   keepAwake();
+  askWhenIdle(() => videos.length > 0, pauseIdle);
   // A guess or a change of mind shows or hides the print's name: don't wait for the next poll.
   document.addEventListener('gamechange', () => { pollStatus(); galleryJson = ''; loadGallery(); });
   await beat();

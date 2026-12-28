@@ -98,6 +98,10 @@ input:hover, select:hover { border-color: #3d3170; }
 .switch-row input:checked { background: var(--violet-deep); border-color: var(--lavender); }
 .switch-row input:checked::before { left: 23px; background: var(--text); }
 .switch-row input:disabled { opacity: .55; }
+/* The word beside the switch. Screen readers already say on or off, so it's silent for them. */
+.switch-row::after { content: "Off"; content: "Off" / ""; order: 1; margin-left: auto; font-weight: 500; color: var(--text-soft); }
+.switch-row:has(input:checked)::after { content: "On"; content: "On" / ""; color: var(--text); }
+.switch-row input { order: 2; }
 
 /* ---------- login ---------- */
 .login-wrap { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
@@ -257,6 +261,7 @@ input:hover, select:hover { border-color: #3d3170; }
 .dialog { width: min(460px, calc(100% - 32px)); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
 .dialog::backdrop { background: rgba(7, 6, 15, .75); }
 .dialog form { display: grid; gap: 16px; }
+.idle-left { font-variant-numeric: tabular-nums; }
 .dialog h2 { font-size: 1.25rem; }
 .dialog fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .dialog legend { color: var(--text-soft); font-size: .9rem; padding: 0; }

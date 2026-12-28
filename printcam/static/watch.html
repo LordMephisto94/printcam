@@ -26,6 +26,11 @@
         </label>
         <p class="muted" id="game-help"></p>
         <p class="error-text hidden" id="game-error" role="alert"></p>
+        <label class="switch-row">
+          <span>Ask if I'm still watching</span>
+          <input type="checkbox" role="switch" id="idle-switch" aria-describedby="idle-help">
+        </label>
+        <p class="muted" id="idle-help">Pauses the video if you don't answer after 2 hours without touching the page. Saved for this browser only.</p>
       </div>
     </details>
     <button class="btn quiet small" id="leave" type="button">Leave</button>
@@ -172,6 +177,16 @@
     <div class="row-actions">
       <button class="btn" type="submit" id="ask-yes">Play</button>
       <button class="btn quiet" type="button" id="ask-no">Don't play, show everything</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="dialog" id="idle-ask" aria-labelledby="idle-title" aria-describedby="idle-text">
+  <form id="idle-form">
+    <h2 id="idle-title">Are you still watching?</h2>
+    <p id="idle-text">If you don't answer, the video pauses to save data. You can turn this question off in Settings.</p>
+    <p class="muted">Pausing in <span class="idle-left" id="idle-left">2:00</span></p>
+    <div class="row-actions">
+      <button class="btn" type="submit">Keep watching</button>
     </div>
   </form>
 </dialog>

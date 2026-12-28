@@ -437,7 +437,7 @@ async def leave(request):
     """sendBeacon on page close, so the log shows when they really left."""
     s = current_session(request)
     if s and s["token_hash"] in LIVE:
-        end_view(LIVE[s["token_hash"]], "closed the page")
+        end_view(LIVE[s["token_hash"]], "paused, nobody answered" if request.query.get("why") == "idle" else "closed the page")
     return web.Response(status=204)
 
 

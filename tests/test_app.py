@@ -145,6 +145,16 @@ def test_cameras_off_switch(viewer, admin):
     assert viewer("/api/status")[0] == 200
 
 
+def test_pausing_an_idle_page_frees_its_spot(viewer, admin):
+    assert viewer("/api/heartbeat", {"cameras": ["cam1"]})[0] == 200
+    try:
+        assert viewer("/api/leave?why=idle", {}, raw=True)[0] == 204
+        assert admin("/api/overview")[1]["live"] == []
+        assert admin("/api/log")[1]["views"][0]["end_reason"] == "paused, nobody answered"
+    finally:
+        assert viewer("/api/heartbeat", {"cameras": ["cam1"]})[0] == 200, "they can come back without the PIN"
+
+
 def test_progress_bar_place(viewer, admin):
     place = {"x1": 0.3, "y1": 0.5, "x2": 0.29, "y2": 0.2, "w": 0.03}
     assert viewer("/api/status")[1]["gauges"] == {}

@@ -15,6 +15,7 @@
 - **Progress, time left, layer and temperatures**
 - **A progress bar on the camera picture** that you can drag onto your printer's upright, so it fills up as the print goes
 - **PINs for friends.** You choose who can watch and for how long, and you can switch a PIN off, and back on, at any time
+- **"Are you still watching?"** pauses forgotten pages after 2 hours, so they don't use up your internet. Viewers can turn it off in Settings
 - **Timelapses and pictures** of every print, made automatically
 - **Extras for friends:** reactions, print requests, and a "guess what's being printed" game
 - **An admin page** showing who's watching, with one button that turns the cameras off for everyone
