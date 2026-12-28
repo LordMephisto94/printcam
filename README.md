@@ -10,7 +10,7 @@
 
 <img src="docs/images/phone.jpg" alt="The watch page on a phone" width="210" align="right">
 
-- **Live video** from one or more cameras, on one page
+- **Live video** from one or more cameras, on one page, in SD or HD if your camera has two streams
 - **A live 3D view** of the print that grows as the real one does, with the nozzle in the right place
 - **Progress, time left, layer and temperatures**
 - **A progress bar on the camera picture** that you can drag onto your printer's upright, so it fills up as the print goes

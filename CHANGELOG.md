@@ -1,6 +1,6 @@
 # Changes
 
-## Not released yet
+## 1.2.0 (28 December 2026)
 
 - Viewers can choose SD, HD or Auto for cameras with an `hd_url`. Auto uses HD only when the picture is large, which saves upload speed.
 
