@@ -82,7 +82,7 @@ class CamPlayer extends VideoRTC {
     const q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : {};
     const b = v.buffered;
     const s = {
-      state: this.state, frames: this.video.requestVideoFrameCallback ? this.shown : (q.totalVideoFrames || 0),
+      state: this.state, hd: !!this.hd, frames: this.video.requestVideoFrameCallback ? this.shown : (q.totalVideoFrames || 0),
       dropped: q.droppedVideoFrames || 0, freezes: this.freezes || 0, backwards: this.backwards || 0,
       behind: b.length ? +(b.end(b.length - 1) - v.currentTime).toFixed(2) : null,
       stalls: this.stalls || 0, reconnects: this.reconnects || 0, apart: apartMs(),

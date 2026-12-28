@@ -9,10 +9,12 @@ password = "demo-password"
 [[camera]]
 name = "Front"
 url = "http://fake-printer:7125/webcam/?action=stream"
+hd_url = "http://fake-printer:7125/webcam/?action=stream&hd=1"
 
 [[camera]]
 name = "Side"
 url = "http://fake-printer:7125/webcam2/?action=stream"
+hd_url = "http://fake-printer:7125/webcam2/?action=stream&hd=1"
 
 [features]
 timelapse_seconds = 5

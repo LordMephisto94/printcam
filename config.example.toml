@@ -30,7 +30,8 @@ url = "http://192.168.1.50/webcam/?action=stream"
 [[camera]]
 name = "Side"
 url = "rtsp://user:password@192.168.1.60:554/stream1"
-# A sharper stream from the same camera, used for the start/halfway/end pictures.
+# A sharper stream from the same camera. Viewers can then choose SD or HD, and the
+# start/halfway/end pictures are sharper too.
 # hd_url = "rtsp://user:password@192.168.1.60:554/stream0"
 # Convert the video. Needed if the camera sends H.265 (HEVC). Hard work for a Raspberry Pi.
 # transcode = true

@@ -124,7 +124,9 @@ input:hover, select:hover { border-color: #3d3170; }
   position: relative; background: #000; border-radius: var(--radius); overflow: hidden;
   aspect-ratio: 16 / 9; border: 1px solid var(--line); margin: 0;
 }
-.tile cam-player, .tile video { display: block; width: 100%; height: 100%; }
+.tile cam-player { position: absolute; inset: 0; }
+.tile video { display: block; width: 100%; height: 100%; }
+.quality { align-items: center; }
 .tile video { object-fit: contain; background: #000; }
 .tile-bar {
   position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: center;

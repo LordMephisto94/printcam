@@ -57,6 +57,12 @@ export function syncPlayers(list) {
   apart = null;
   hold();
 }
+// One picture took over from another (quality.js): learn its delay afresh, without covering anything.
+export function replaced(old, next) {
+  release();
+  players = players.map((p) => (p === old ? next : p));
+  apart = null;
+}
 // Cover the pictures until both can appear at once.
 export function hold() {
   held = players.length === 2;

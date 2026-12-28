@@ -3,6 +3,7 @@ import {keepAwake} from './awake.js';
 import {startExtras, refreshExtras} from './extras.js';
 import {makeGauge} from './gauge.js';
 import {allowModel} from './model.js';
+import {qualityButtons, TileVideo} from './quality.js';
 import {syncPlayers} from './sync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,6 +14,7 @@ const STATE_TEXT = {
 let cameras = {};
 let hasModel = true;
 let active = [];
+let videos = [];       // one TileVideo per camera on the page
 let ended = false;
 let off = false;       // owner switched the cameras off; the page waits and resumes by itself
 let current = null;    // the chosen view, restored when the cameras come back
@@ -105,7 +107,8 @@ function buildViews() {
 }
 
 function stopAll() {
-  for (const p of document.querySelectorAll('cam-player')) p.stop();
+  for (const v of videos) v.stop();
+  videos = [];
   $('stage').replaceChildren();
   bars = {};
 }
@@ -121,7 +124,8 @@ function show(option) {
   $('stage').classList.toggle('both', option.cams.length > 1);
   $('stage').classList.toggle('many', option.cams.length > 2);
   for (const cam of option.cams) $('stage').appendChild(tile(cam));
-  syncPlayers([...document.querySelectorAll('cam-player')]);
+  for (const v of videos) v.start();
+  syncPlayers(videos.map((v) => v.player));
   beat();
 }
 
@@ -154,34 +158,33 @@ function tile(cam) {
   right.append(st, fs);
   bar.append(name, right);
 
-  const p = document.createElement('cam-player');
-  p.addEventListener('camstate', (e) => {
-    st.dataset.state = e.detail;
-    st.querySelector('.txt').textContent = STATE_TEXT[e.detail] || e.detail;
-    overlay.classList.toggle('hidden', e.detail === 'live' || e.detail === 'buffering');
+  const video = new TileVideo(t, cam, (state, hd) => {
+    st.dataset.state = state;
+    st.querySelector('.txt').textContent = state === 'live' && video.hasHd ? `Live ${hd ? 'HD' : 'SD'}` : STATE_TEXT[state] || state;
+    overlay.classList.toggle('hidden', state === 'live' || state === 'buffering');
     // A dropped stream may mean the owner switched the cameras off: ask now rather than at the next beat.
-    if (e.detail === 'reconnecting' || e.detail === 'error') beatSoon();
-    if (e.detail === 'reconnecting') overlay.textContent = 'Lost the picture. Reconnecting…';
-    if (e.detail === 'frozen') { overlay.textContent = 'The picture got stuck. Reconnecting…'; overlay.classList.remove('hidden'); }
-    if (e.detail === 'error') overlay.textContent = "This camera isn't sending a picture right now. Retrying…";
+    if (state === 'reconnecting' || state === 'error') beatSoon();
+    if (state === 'reconnecting') overlay.textContent = 'Lost the picture. Reconnecting…';
+    if (state === 'frozen') { overlay.textContent = 'The picture got stuck. Reconnecting…'; overlay.classList.remove('hidden'); }
+    if (state === 'error') overlay.textContent = "This camera isn't sending a picture right now. Retrying…";
   });
   fs.addEventListener('click', () => {
-    const v = p.querySelector('video');
+    const v = video.player?.querySelector('video');
     if (t.requestFullscreen) t.requestFullscreen().catch(() => {});
     else if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen();
   });
   const g = makeGauge();
   bars[cam] = g;
-  t.append(p, g.el, overlay, bar);
+  t.append(g.el, overlay, bar);
   drawBars();
-  p.src = `/api/ws?src=${encodeURIComponent(cam)}`;
+  videos.push(video);
   return t;
 }
 
 // ---------- heartbeat ----------
 function collectStats() {
   const out = {};
-  for (const p of document.querySelectorAll('cam-player')) {
+  for (const p of document.querySelectorAll('cam-player:not(.pending)')) {
     const cam = new URL(p.wsURL || 'ws://x/?src=').searchParams.get('src');
     const st = p.stats && p.stats();
     if (cam && st) out[cam] = st;
@@ -354,6 +357,7 @@ async function start() {
   if (!r.ok) return toLogin();
   const me = await r.json();
   cameras = me.cameras;
+  qualityButtons($('quality'), me.hd);
   hasModel = me.model;
   hello = `Watching as ${me.label}`;
   $('hello').textContent = hello;

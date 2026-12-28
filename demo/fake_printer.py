@@ -150,7 +150,7 @@ class Camera:
         for _, line, colour in sorted(parts, key=lambda p: -p[0]):
             d.line(line, fill=colour, width=4)
 
-    def frame(self):
+    def frame(self, hd=False):
         n = now()
         with self.lock:
             if self.base is None or n["layer"] - 1 < self.layers:
@@ -172,6 +172,8 @@ class Camera:
         d.rounded_rectangle([tip[0] - 19 * s, top[1] - 26 * s, tip[0] + 19 * s, tip[1] - 7 * s], 6 * s, fill=(28, 30, 37), outline=(74, 78, 92), width=2)
         d.ellipse([tip[0] - 11 * s, top[1] - 9 * s, tip[0] + 11 * s, top[1] + 13 * s], fill=(16, 17, 21), outline=(62, 66, 78), width=2)
         d.text((18, 16), "Demo camera  " + time.strftime("%H:%M:%S"), fill=(235, 235, 240), font_size=22)
+        if hd:
+            img = img.resize((1920, 1080))
         out = io.BytesIO()
         img.save(out, "JPEG", quality=85)
         return out.getvalue()
@@ -188,13 +190,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def stream(self, camera):
+    def stream(self, camera, hd=False):
         self.send_response(200)
         self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
         self.end_headers()
         try:
             while True:
-                began, jpg = time.time(), camera.frame()
+                began, jpg = time.time(), camera.frame(hd)
                 self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpg) + jpg + b"\r\n")
                 time.sleep(max(0, 0.1 - (time.time() - began)))
         except OSError:
@@ -203,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = unquote(urlsplit(self.path).path)
         if path in CAMERAS:
-            return self.stream(CAMERAS[path])
+            return self.stream(CAMERAS[path], "hd=1" in self.path)
         if path == "/printer/objects/query":
             want = [p.split("=")[0] for p in urlsplit(self.path).query.split("&")]
             data = objects()

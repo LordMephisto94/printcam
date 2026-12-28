@@ -63,9 +63,9 @@ So the password `print#1` becomes `print%231`.
 
 Docker Desktop on Windows and Mac can't pass webcams through.
 
-## Sharper pictures from a second stream
+## SD and HD from two streams
 
-Many network cameras offer a big and a small stream. Use the small one for live video and the big one for the start, halfway and end pictures, by adding `hd_url` in `config/config.toml`:
+Many network cameras offer a big and a small stream. Put the small one in `url` and the big one in `hd_url` in `config/config.toml`:
 
 ```toml
 [[camera]]
@@ -73,6 +73,10 @@ name = "Front"
 url = "rtsp://viewer:password@192.168.1.60:554/stream2"
 hd_url = "rtsp://viewer:password@192.168.1.60:554/stream1"
 ```
+
+Viewers then get a **Quality** choice: Auto, SD or HD. Auto uses HD when the picture is large on their screen, and SD when it's small or HD keeps stopping. The big stream also makes the start, halfway and end pictures sharper.
+
+HD uses more of your upload speed, so 1080p at about 4 Mbit/s is plenty. The big stream has to be H.264 too. If it isn't, viewers stay on SD.
 
 ## More than one camera
 

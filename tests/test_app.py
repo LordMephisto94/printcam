@@ -112,7 +112,7 @@ def test_viewers_need_a_pin(ports):
 
 
 def test_status_and_model(viewer):
-    assert viewer("/api/me")[1] == {"label": "Alice", "cameras": {"cam1": "Front"}, "model": True}
+    assert viewer("/api/me")[1] == {"label": "Alice", "cameras": {"cam1": "Front"}, "hd": [], "model": True}
     for _ in range(40):  # refused for the first few seconds of a print
         if viewer("/api/game", {"playing": False})[0] == 200:
             break

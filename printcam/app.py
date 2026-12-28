@@ -41,6 +41,7 @@ except ConfigError as e:
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 DATA = CONF["data_dir"]
 CAMERAS = {cam: c["name"] for cam, c in CONF["cameras"].items()}  # {"cam1": "Front", "cam2": "Side"}
+HD = {cam: f"{cam}_hd" for cam, c in CONF["cameras"].items() if c["hd"]}  # cameras with a sharper stream to watch
 GO2RTC = f"http://127.0.0.1:{CONF['go2rtc_port']}"
 PRINTER = CONF["printer_url"]
 PRINTER_HEADERS = {"X-Api-Key": CONF["printer_key"]} if CONF["printer_key"] else {}
@@ -387,7 +388,7 @@ async def me(request):
     s = current_session(request)
     if not s:
         return web.json_response({"error": "signed_out"}, status=401)
-    return web.json_response({"label": s["label"], "cameras": CAMERAS, "model": CONF["model_3d"]})
+    return web.json_response({"label": s["label"], "cameras": CAMERAS, "hd": list(HD), "model": CONF["model_3d"]})
 
 
 async def heartbeat(request):
@@ -424,7 +425,7 @@ async def heartbeat(request):
         parts = []
         for cam, st in list(pb.items())[:8]:
             if cam in CAMERAS and isinstance(st, dict):
-                parts.append(f"{CAMERAS[cam]} {st.get('state')} fps={st.get('fps')} behind={st.get('behind')}s "
+                parts.append(f"{CAMERAS[cam]} {'HD' if st.get('hd') else 'SD'} {st.get('state')} fps={st.get('fps')} behind={st.get('behind')}s "
                              f"dropped+{st.get('new_dropped')} stalls+{st.get('new_stalls')} reconnects+{st.get('new_reconnects')} "
                              f"FREEZES+{st.get('new_freezes')} backwards+{st.get('new_backwards')} apart={st.get('apart')}ms")
         if parts:
@@ -469,7 +470,8 @@ async def stream_ws(request):
     v.sockets.add(ws)
     v.cameras.add(src)
     opened, start_bytes, who = time.time(), v.bytes, "viewer"
-    upstream_url = GO2RTC.replace("http", "ws", 1) + f"/api/ws?src={src}"
+    hd = request.query.get("q") == "hd" and src in HD
+    upstream_url = GO2RTC.replace("http", "ws", 1) + f"/api/ws?src={HD[src] if hd else src}"
     try:
         async with request.app["http"].ws_connect(upstream_url, max_msg_size=0) as up:
             async def down():
@@ -502,8 +504,10 @@ async def stream_ws(request):
         await ws.close()
         secs = time.time() - opened
         log.info("stream %s for %s (%s) closed by %s after %.0fs, %.1f MB, ws code %s, exc %s",
-                 src, v.label, v.device, who, secs, (v.bytes - start_bytes) / 1e6, ws.close_code, ws.exception())
-        if secs < 120 and v.token_hash in LIVE:
+                 src + (" HD" if hd else ""), v.label, v.device, who, secs, (v.bytes - start_bytes) / 1e6, ws.close_code, ws.exception())
+        # Changing the view or the quality closes a stream normally: that isn't a problem worth listing.
+        chosen = who == "viewer" and ws.close_code in (0, 1000, 1005)
+        if secs < 120 and not chosen and v.token_hash in LIVE:
             event("stream_drop", v.ip, v.label, f"{CAMERAS[src]}: closed by {who} after {secs:.0f}s (code {ws.close_code})")
     return ws
 

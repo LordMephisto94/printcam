@@ -1,5 +1,9 @@
 # Changes
 
+## Not released yet
+
+- Viewers can choose SD, HD or Auto for cameras with an `hd_url`. Auto uses HD only when the picture is large, which saves upload speed.
+
 ## 1.1.0 (27 December 2026)
 
 - A progress bar on the camera picture. Add it under Camera check on the admin page and drag it onto your printer's upright.
