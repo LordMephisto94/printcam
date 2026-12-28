@@ -184,12 +184,14 @@ input:hover, select:hover { border-color: #3d3170; }
 .model-box canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .model-box canvas:focus-visible { outline-offset: -3px; }
 #model-3d { cursor: grab; touch-action: pan-y; }
+#model-3d.moving { cursor: move; touch-action: none; }
 #model-3d:active { cursor: grabbing; }
 .model-top, .model-end { position: absolute; left: 12px; right: 12px; display: flex; gap: 8px 12px; flex-wrap: wrap; pointer-events: none; }
 .model-top { top: 10px; justify-content: space-between; align-items: start; }
 .model-end { bottom: 10px; justify-content: end; }
 .model-top .btn, .model-end .btn { pointer-events: auto; background-color: var(--bg-soft); }
-.model-top .btn[aria-pressed="true"], .model-top .btn:hover, .model-end .btn:hover { background-color: var(--panel-hover); }
+.model-end .btn[aria-pressed="true"] { border-color: var(--violet); color: var(--text); }
+.model-box .btn[aria-pressed="true"], .model-top .btn:hover, .model-end .btn:hover { background-color: var(--panel-hover); }
 .model-top > div:first-child { background: rgba(13, 10, 28, .88); border-radius: var(--radius-sm); padding: 4px 10px; margin: -4px 0 0 -6px; }
 .model-top h2 { font-size: 1rem; }
 .model-top p { font-size: .9rem; font-variant-numeric: tabular-nums; }

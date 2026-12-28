@@ -1,5 +1,10 @@
 # Changes
 
+## 1.4.0 (28 December 2026)
+
+- The 3D model can be moved as well as turned: right-click drag, two fingers, or the new Move button.
+- Zooming goes to the spot under the pointer or fingers, and gets closer on most prints. The model then turns around that spot.
+
 ## 1.3.0 (28 December 2026)
 
 - After 2 hours without a click, key press or mouse movement, the watch page asks "Are you still watching?" and pauses the video if nobody answers. This saves upload data and frees the viewing spot. It's on by default, and each viewer can turn it off under Settings.

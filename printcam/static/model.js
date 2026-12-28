@@ -18,6 +18,7 @@ let info = null;             // what the server last said about the model
 let model = null;            // the parsed print
 let loading = 0;
 let mode = localStorage.getItem('printcam-model-mode') === 'layer' ? 'layer' : '3d';
+let moving = false;          // dragging moves the model instead of turning it
 let gl3d = null;
 let samples = [];            // recent nozzle positions
 let walk = null;             // the stretch of printed path between two of them
@@ -194,6 +195,30 @@ function lathe(profile, sides) {
   return new Float32Array(v);
 }
 
+// How far along a line of sight the first printed line is. Failing that, the
+// first line still to come, or the bed. NaN when there's nothing there.
+function surface(eye, d, printed) {
+  const {s, u} = model.all, n = model.total;
+  const look = (from, to) => {
+    let best = Infinity;
+    for (let i = from; i < to; i++) {
+      const j = i * 8, ax = s[j] / 100 - eye[0], ay = s[j + 1] / 100 - eye[1], az = u[j + 4] / 100 - eye[2];
+      const vx = (s[j + 2] - s[j]) / 100, vy = (s[j + 3] - s[j + 1]) / 100;
+      const b = d[0] * vx + d[1] * vy, da = d[0] * ax + d[1] * ay + d[2] * az, low = vx * vx + vy * vy - b * b;
+      const q = low > 1e-9 ? Math.max(0, Math.min(1, (b * da - vx * ax - vy * ay) / low)) : 0;
+      const px = ax + vx * q, py = ay + vy * q, t = da + b * q;
+      if (t > 0 && t < best && px * px + py * py + az * az - t * t < 0.16) best = t;
+    }
+    return best;
+  };
+  let t = look(0, printed);
+  if (t === Infinity) t = look(printed, n);
+  if (t < Infinity) return t;
+  t = -eye[2] / d[2];
+  const x = eye[0] + d[0] * t, y = eye[1] + d[1] * t, [bx, by] = info.bed;
+  return t > 0 && x >= 0 && y >= 0 && x <= bx && y <= by ? t : NaN;
+}
+
 class View3D {
   constructor(canvas) {
     this.canvas = canvas;
@@ -249,11 +274,44 @@ class View3D {
     this.box = m.box;
     this.home();
   }
-  home() { this.yaw = -0.6; this.pitch = 0.5; this.zoom = 1; this.fast = false; this.key = ''; dirty = true; }
+  home() { this.yaw = -0.6; this.pitch = 0.5; this.zoom = 1; this.at = null; this.fast = false; this.key = ''; dirty = true; }
   turn(dx, dy) {
     this.yaw -= dx; this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch + dy)); this.moved();
   }
-  zoomBy(f) { this.zoom = Math.max(0.6, Math.min(12, this.zoom * f)); this.moved(); }
+  // x, y: the spot on screen to zoom towards, so it stays under the pointer.
+  zoomBy(f, x, y) {
+    const before = this.zoom;
+    const full = (this.dist || 0) * before;  // how far away zoom 1 is; stop about 6 mm from the surface
+    this.zoom = Math.max(Math.min(0.6, before), Math.min(Math.max(12, full / 6), before * f));
+    f = this.zoom / before;
+    if (x !== undefined) {
+      const r = this.canvas.getBoundingClientRect();
+      this.shift((r.left + r.width / 2 - x) * (1 - 1 / f), (r.top + r.height / 2 - y) * (1 - 1 / f));
+    }
+    this.mm /= f; this.dist /= f;
+    this.moved();
+  }
+  // Makes the surface under the pointer the thing to zoom to, slide and turn around.
+  // The picture itself doesn't change: only the distance to the middle of the view does.
+  aim(x, y) {
+    if (!this.w || !model) return;
+    this.camera();
+    const r = this.canvas.getBoundingClientRect(), k = this.mm / this.dist, {eye, back, right, up} = this;
+    const ox = x === undefined ? 0 : (x - r.left - r.width / 2) * k, oy = y === undefined ? 0 : (r.top + r.height / 2 - y) * k;
+    const t = surface(eye, unit([0, 1, 2].map((i) => right[i] * ox + up[i] * oy - back[i])), this.printed);
+    const depth = t / Math.hypot(1, ox, oy);
+    if (!(depth > 1) || this.zoom * this.dist / depth < 0.6) return;
+    this.at = eye.map((v, i) => v - back[i] * depth);
+    this.zoom *= this.dist / depth; this.mm = k * depth; this.dist = depth;
+  }
+  // Slides the model by this many pixels, never so far that it's lost.
+  shift(dx, dy) {
+    if (!this.at || !this.mm) return;
+    const [x0, y0, x1, y1, z1] = this.box, m = 0.15 * Math.hypot(x1 - x0, y1 - y0, z1);
+    const low = [x0 - m, y0 - m, -m], high = [x1 + m, y1 + m, z1 + m];
+    this.at = this.at.map((v, i) => Math.max(Math.min(low[i], v), Math.min(Math.max(high[i], v), v + (this.up[i] * dy - this.right[i] * dx) * this.mm)));
+    this.moved();
+  }
   moved() {
     this.key = ''; this.fast = model && model.total > HEAVY; dirty = true;
     clearTimeout(this.settle);
@@ -262,26 +320,43 @@ class View3D {
   }
   input() {
     const c = this.canvas, down = new Map();
-    let pinch = 0;
+    let pinch = 0, mid = null, slide = false, wheeled = 0;
     const gap = () => { const [a, b] = [...down.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
-    c.addEventListener('pointerdown', (e) => { down.set(e.pointerId, {x: e.clientX, y: e.clientY}); c.setPointerCapture(e.pointerId); if (down.size === 2) pinch = gap(); });
+    const middle = () => { const [a, b] = [...down.values()]; return {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}; };
+    c.addEventListener('pointerdown', (e) => {
+      down.set(e.pointerId, {x: e.clientX, y: e.clientY}); c.setPointerCapture(e.pointerId);
+      slide = moving || e.shiftKey || e.button === 2;
+      if (down.size === 2) { pinch = gap(); mid = middle(); this.aim(mid.x, mid.y); } else if (slide) this.aim(e.clientX, e.clientY);
+    });
     c.addEventListener('pointermove', (e) => {
       const p = down.get(e.pointerId);
       if (!p) return;
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
       p.x = e.clientX; p.y = e.clientY;
-      if (down.size === 1) this.turn(dx * 0.008, dy * 0.008);
-      else if (down.size === 2) { const g = gap(); if (pinch) this.zoomBy(g / pinch); pinch = g; }
+      if (down.size === 1) { if (slide) this.shift(dx, dy); else this.turn(dx * 0.008, dy * 0.008); }
+      else if (down.size === 2) {
+        const g = gap(), to = middle();
+        if (pinch) { this.shift(to.x - mid.x, to.y - mid.y); this.zoomBy(g / pinch, to.x, to.y); }
+        pinch = g; mid = to;
+      }
     });
     for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, (e) => { down.delete(e.pointerId); pinch = 0; });
+    c.addEventListener('contextmenu', (e) => e.preventDefault());  // right-drag moves the model
+    // Two fingers are for the model, one can still scroll the page.
+    for (const n of ['touchstart', 'touchmove']) c.addEventListener(n, (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, {passive: false});
     // Plain scrolling stays with the page unless the view is in use, so nobody gets stuck on it.
     c.addEventListener('wheel', (e) => {
       if (document.activeElement !== c && !e.ctrlKey && !document.fullscreenElement) return;
-      e.preventDefault(); this.zoomBy(Math.exp(-e.deltaY * 0.0015));
+      e.preventDefault();
+      if (e.timeStamp - wheeled > 250) this.aim(e.clientX, e.clientY);
+      wheeled = e.timeStamp;
+      this.zoomBy(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
     }, {passive: false});
     c.addEventListener('keydown', (e) => {
-      const s = 0.12, act = {ArrowLeft: () => this.turn(-s, 0), ArrowRight: () => this.turn(s, 0), ArrowUp: () => this.turn(0, s),
-        ArrowDown: () => this.turn(0, -s), '+': () => this.zoomBy(1.2), '=': () => this.zoomBy(1.2), '-': () => this.zoomBy(1 / 1.2)}[e.key];
+      const go = (x, y) => () => { if (moving || e.shiftKey) { this.aim(); this.shift(x * 40, -y * 40); } else this.turn(x * 0.12, y * 0.12); };
+      const zoom = (f) => () => { this.aim(); this.zoomBy(f); };
+      const act = {ArrowLeft: go(-1, 0), ArrowRight: go(1, 0), ArrowUp: go(0, 1), ArrowDown: go(0, -1),
+        '+': zoom(1.2), '=': zoom(1.2), '-': zoom(1 / 1.2)}[e.key];
       if (act && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); act(); }
     });
   }
@@ -304,7 +379,7 @@ class View3D {
     this.key = '';
   }
   camera() {
-    const [x0, y0, x1, y1, z1] = this.box, c = [(x0 + x1) / 2, (y0 + y1) / 2, z1 * 0.45];
+    const [x0, y0, x1, y1, z1] = this.box, c = this.at ||= [(x0 + x1) / 2, (y0 + y1) / 2, z1 * 0.45];
     const r = Math.max(15, Math.hypot(x1 - x0, y1 - y0, z1) / 2) * 1.12, fov = 0.6, aspect = this.w / this.h;
     const dist = r / Math.sin(fov / 2) / Math.min(1, aspect) / this.zoom;
     const cp = Math.cos(this.pitch);
@@ -315,6 +390,7 @@ class View3D {
     const f = 1 / Math.tan(fov / 2), near = Math.max(1, dist - 400), far = dist + 500;
     const proj = new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]);
     this.vp = mul(proj, view); this.eye = eye; this.px = f * this.h / 2;
+    this.right = s; this.up = u; this.back = back; this.dist = dist; this.mm = 2 * dist / f / this.canvas.clientHeight;  // mm per pixel at the middle
     this.light = unit([back[0] * 0.55 + u[0] * 0.5 - s[0] * 0.5, back[1] * 0.55 + u[1] * 0.5 - s[1] * 0.5, back[2] * 0.55 + u[2] * 0.5 - s[2] * 0.5]);
   }
   segments(shell, from, to, layer, {frac = 1, ghost = false} = {}) {
@@ -345,6 +421,7 @@ class View3D {
     this.size();
     if (gl.isContextLost()) return;
     const m = model, all = !where, layer = all ? m.layers + 1 : where.layer;
+    this.printed = all ? m.total : where.seg + 1;
     const [base, work] = this.targets, key = `${layer}|${this.fast}`;
     gl.viewport(0, 0, this.w, this.h);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
@@ -474,7 +551,7 @@ function setMode(next, remember = true) {
   }
   $('model-3d').classList.toggle('hidden', mode !== '3d');
   $('model-flat').classList.toggle('hidden', mode !== 'layer');
-  $('model-reset').classList.toggle('hidden', mode !== '3d');
+  for (const id of ['model-move', 'model-reset']) $(id).classList.toggle('hidden', mode !== '3d');
   for (const b of $('model-modes').children) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
   dirty = true;
   wake();
@@ -550,6 +627,11 @@ export function moveHead(m) {
 
 export function startModel() {
   for (const b of $('model-modes').children) b.addEventListener('click', () => setMode(b.dataset.mode));
+  $('model-move').addEventListener('click', () => {
+    moving = !moving;
+    $('model-move').setAttribute('aria-pressed', String(moving));
+    $('model-3d').classList.toggle('moving', moving);
+  });
   $('model-reset').addEventListener('click', () => { if (gl3d) { gl3d.home(); wake(); } });
   const box = $('model-box'), fs = $('model-full');
   if (box.requestFullscreen) fs.addEventListener('click', () => (document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen()).catch(() => {}));

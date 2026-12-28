@@ -53,7 +53,7 @@
     </div>
     <section class="model hidden" id="model" aria-labelledby="model-name">
       <div class="model-box" id="model-box">
-        <canvas id="model-3d" tabindex="0" role="img" aria-label="3D model of the print so far. Arrow keys turn it, plus and minus zoom."></canvas>
+        <canvas id="model-3d" tabindex="0" role="img" aria-label="3D model of the print so far. Arrow keys turn it, Shift and arrow keys move it, plus and minus zoom."></canvas>
         <canvas class="hidden" id="model-flat" role="img" aria-label="The layer being printed, seen from above."></canvas>
         <div class="model-top">
           <div>
@@ -71,6 +71,7 @@
           <button class="btn" type="button" id="go-guess">Make a guess</button>
         </div>
         <div class="model-end">
+          <button class="btn quiet small" type="button" id="model-move" aria-pressed="false" title="Drag to move the model instead of turning it. A right-click drag or two fingers always move it.">Move</button>
           <button class="btn quiet small" type="button" id="model-reset">Reset view</button>
           <button class="btn quiet small" type="button" id="model-full">Full screen</button>
         </div>
