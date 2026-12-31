@@ -1,4 +1,5 @@
 import './player.js';
+import {askAccess} from './ask.js';
 import {keepAwake} from './awake.js';
 import {startExtras, refreshExtras} from './extras.js';
 import {makeGauge} from './gauge.js';
@@ -12,6 +13,7 @@ const STATE_TEXT = {
   connecting: 'Connecting…', live: 'Live', buffering: 'Catching up…',
   reconnecting: 'Reconnecting…', paused: 'Paused', error: 'Camera unavailable', frozen: 'Picture stuck, reconnecting…',
 };
+const guest = document.body.classList.contains('guest');  // here without a PIN, for a few minutes
 let cameras = {};
 let hasModel = true;
 let active = [];
@@ -50,7 +52,30 @@ function notice(title, text, btnText, action) {
 }
 const toLogin = () => location.replace('/');
 
+let ask = null;        // a public visitor's "Request unlimited access"
+let endsAt = 0;
+
+// The public page explains what happens next, once nobody is halfway through asking for a PIN.
+function visitOver() {
+  ended = true;
+  stopAll();
+  $('guest-left').textContent = '0:00';
+  if (!ask || !ask.open()) location.replace('/public');
+}
+
+function setLeft(seconds) {
+  if (seconds != null) endsAt = Date.now() + seconds * 1000;
+}
+
+function countDown() {
+  if (ended || !endsAt) return;
+  const left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+  $('guest-left').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  if (!left) beatSoon();
+}
+
 function sessionEnded() {
+  if (guest) return visitOver();
   showNotice('Your viewing session has ended',
     'The owner ended it, or the PIN was switched off or ran out. Ask for a new PIN if you want to keep watching.',
     'Enter a PIN', toLogin);
@@ -222,6 +247,7 @@ async function beat() {
     if (!r.ok) return;
     if (off) camerasOn();
     const b = await r.json();
+    setLeft(b.left);
     $('viewer-count').textContent = b.viewers > 1 ? `${b.viewers} people watching` : "You're the only one watching";
   } catch { /* network blip: the next beat retries */ }
 }
@@ -265,8 +291,12 @@ function renderStatus(s) {
     add('p', 'state-line', 'The cameras stay live, so check back when a print is running.');
     return;
   }
-  add('p', 'state-line', STATE_LINE[s.state] || s.state);
-  add('h2', '', s.secret ? 'Name hidden until you guess' : s.file);
+  if (guest) {
+    add('h2', '', STATE_LINE[s.state] || s.state);
+  } else {
+    add('p', 'state-line', STATE_LINE[s.state] || s.state);
+    add('h2', '', s.secret ? 'Name hidden until you guess' : s.file);
+  }
   const pct = Math.round((s.state === 'complete' ? 1 : s.progress) * 100);
   const prog = document.createElement('div');
   prog.className = 'progress';
@@ -357,7 +387,7 @@ const dayFmt = new Intl.DateTimeFormat(undefined, {weekday: 'short', day: 'numer
 const fmtDay = (ts) => `on ${dayFmt.format(new Date(ts * 1000))}`;
 
 async function loadGallery() {
-  if (ended || off || idle) return;
+  if (guest || ended || off || idle) return;
   try {
     const r = await fetch('/api/print', {credentials: 'same-origin'});
     if (!r.ok) return;  // signed out or cameras off: the heartbeat handles those
@@ -376,13 +406,17 @@ async function start() {
   cameras = me.cameras;
   qualityButtons($('quality'), me.hd);
   hasModel = me.model;
-  hello = `Watching as ${me.label}`;
+  hello = guest ? '' : `Watching as ${me.label}`;
   $('hello').textContent = hello;
   setInterval(beat, 10000);
   setInterval(pollStatus, 5000);
   setInterval(loadGallery, 30000);
   keepAwake();
-  askWhenIdle(() => videos.length > 0, pauseIdle);
+  if (guest) {
+    ask = askAccess($('guest-ask'), () => { if (ended) location.replace('/public'); });
+    ask.check();
+    setInterval(countDown, 1000);
+  } else askWhenIdle(() => videos.length > 0, pauseIdle);
   // A guess or a change of mind shows or hides the print's name: don't wait for the next poll.
   document.addEventListener('gamechange', () => { pollStatus(); galleryJson = ''; loadGallery(); });
   await beat();
@@ -398,7 +432,7 @@ let hello = '';
 async function leave() {
   ended = true;
   stopAll();
-  await fetch('/api/logout', {method: 'POST', credentials: 'same-origin'}).catch(() => {});
+  await fetch(guest ? '/api/leave' : '/api/logout', {method: 'POST', credentials: 'same-origin'}).catch(() => {});
   toLogin();
 }
 $('leave').addEventListener('click', leave);

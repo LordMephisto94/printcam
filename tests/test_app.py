@@ -155,6 +155,54 @@ def test_pausing_an_idle_page_frees_its_spot(viewer, admin):
         assert viewer("/api/heartbeat", {"cameras": ["cam1"]})[0] == 200, "they can come back without the PIN"
 
 
+def test_public_page(ports, admin):
+    guest = Browser(ports[0])
+    assert guest("/api/public")[1]["on"] is False
+    assert guest("/api/public", {})[0] == 403 and guest("/api/ask", {"name": "Zed"})[0] == 403, "off until the owner turns it on"
+    assert admin("/api/public", {"spots": 0})[0] == 400
+    assert admin("/api/public", {"on": True, "spots": 1})[1] == {"ok": True, "on": True, "spots": 1}
+    try:
+        assert guest("/api/status")[0] == 401, "a visit has to be started first"
+        assert guest("/api/public", {})[0] == 200
+        assert b'<body class="guest">' in guest("/public", raw=True)[1] and b'id="login"' in guest("/", raw=True)[1]
+        assert 590 < guest("/api/heartbeat", {"cameras": ["cam1"]})[1]["left"] <= 600
+        st = guest("/api/status")[1]
+        assert st["file"] == "" and st["secret"] is True and st["state"] == "printing"
+        extras = guest("/api/extras")[1]
+        assert extras["guess"] is None and extras["timelapse"] is None and extras["requests"] == []
+        assert "file" not in (extras["model"] or {})
+        assert guest("/api/me")[1]["hd"] == []
+        for path in ("/api/print", "/api/shots/1", "/api/timelapse/1", "/api/snapshot/cam1"):
+            assert guest(path)[0] == 401, path
+        for path, body in (("/api/guess", {"name": "x", "guess": "y"}), ("/api/game", {"playing": True}),
+                           ("/api/requests", {"title": "x"}), ("/api/report", {"cam": "cam1", "problem": "blurry"})):
+            assert guest(path, body)[0] == 401, path
+        assert guest("/api/react", {"kind": "fire"})[0] == 200
+        assert Browser(ports[0])("/api/public", {})[0] == 429, "one spot, and it's taken"
+        assert Browser(ports[0])("/api/login", {"pin": "public"})[0] == 401
+        assert all(p["label"] != "Public visitor" for p in admin("/api/overview")[1]["pins"])
+        assert admin("/api/pins/0/revoke", {})[0] == 404
+
+        assert guest("/api/ask", {"name": " "})[0] == 400
+        assert guest("/api/ask", {"name": "Zed", "contact": "zed@example.com"})[0] == 200
+        assert guest("/api/ask", {"name": "Zed"})[0] == 409
+        asked = admin("/api/inbox")[1]["asks"][0]
+        assert asked["name"] == "Zed" and asked["state"] == "new" and "token_hash" not in asked
+        pin = admin(f"/api/ask/{asked['id']}", {"state": "approved", "expires_in": 3600})[1]["pin"]
+        assert guest("/api/public")[1]["ask"]["pin"] == pin
+        assert Browser(ports[0])("/api/public")[1]["ask"] is None, "only the browser that asked sees the answer"
+        friend = Browser(ports[0])
+        assert friend("/api/login", {"pin": pin})[0] == 200 and friend("/api/print")[0] == 200
+
+        assert guest("/api/leave", {}, raw=True)[0] == 204
+        assert Browser(ports[0])("/api/public", {})[0] == 200 and Browser(ports[0])("/api/public", {})[0] == 200
+        fourth = Browser(ports[0])
+        assert fourth("/api/public", {}) == (429, {"error": "wait"}) and fourth("/api/public")[1]["wait"] > 4000
+    finally:
+        assert admin("/api/public", {"on": False, "spots": 5})[0] == 200
+    assert guest("/api/status")[0] == 401, "turning it off ends every visit"
+
+
 def test_progress_bar_place(viewer, admin):
     place = {"x1": 0.3, "y1": 0.5, "x2": 0.29, "y2": 0.2, "w": 0.03}
     assert viewer("/api/status")[1]["gauges"] == {}

@@ -39,6 +39,26 @@
     <button class="btn quiet" type="button" id="model-btn">Hide 3D view</button>
   </section>
 
+  <section class="panel access" id="public" aria-labelledby="h-public">
+    <div>
+      <h2 id="h-public">Public page is off</h2>
+      <p class="muted" id="public-text"></p>
+    </div>
+    <div class="row-actions">
+      <form class="limit" id="spots-form">
+        <label for="spots">Public spots</label>
+        <input id="spots" type="number" min="1" max="20" required>
+        <button class="btn quiet small" type="submit">Save</button>
+      </form>
+      <button class="btn quiet" type="button" id="public-btn">Turn on</button>
+    </div>
+  </section>
+
+  <section class="hidden" id="asks-section" aria-labelledby="h-asks">
+    <h2 id="h-asks">Access requests</h2>
+    <div class="table-wrap" id="asks"></div>
+  </section>
+
   <section class="hidden" id="problems" aria-labelledby="h-problems">
     <h2 id="h-problems">Camera problems</h2>
     <div id="problem-cards"></div>

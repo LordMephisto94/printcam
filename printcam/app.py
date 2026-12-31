@@ -11,6 +11,7 @@ the only way in, and every stream request needs a live, unrevoked session.
 import asyncio
 import gzip
 import hashlib
+import ipaddress
 import json
 import logging
 import os
@@ -47,6 +48,7 @@ PRINTER = CONF["printer_url"]
 PRINTER_HEADERS = {"X-Api-Key": CONF["printer_key"]} if CONF["printer_key"] else {}
 SESSION_HOURS = CONF["session_hours"]
 COOKIE = "pc_session"
+ASK_COOKIE = "pc_ask"
 ADMIN_COOKIE = "pc_admin"  # browsers share cookies between ports, so the names must differ
 ADMIN_DAYS = 30
 
@@ -54,6 +56,14 @@ HEARTBEAT_STALE = 35      # seconds without a heartbeat before a view ends
 LOCK_FAILS, LOCK_WINDOW = 5, 15 * 60
 GLOBAL_FAILS, GLOBAL_WINDOW = 40, 10 * 60
 LOG_RETENTION_DAYS = 90
+
+# The public page: no PIN, a short visit, then a wait.
+PUBLIC_PIN = 0            # the row in pins that every public visit belongs to
+GUEST_SECONDS = 10 * 60
+GUEST_WAIT = 60 * 60      # after a visit, before the next one
+GUESTS_PER_IP = 3         # visits from one address in that time, so a household can share it
+GUEST_STREAMS = 4         # open at once per visit: two cameras, and room for a reconnect
+ASK_DAYS = 30             # how long a browser remembers its request for access
 
 log = logging.getLogger("printcam")
 
@@ -103,9 +113,14 @@ def db_connect():
     CREATE TABLE IF NOT EXISTS reports(
         id INTEGER PRIMARY KEY, cam TEXT NOT NULL, problem TEXT NOT NULL, label TEXT NOT NULL, times INTEGER DEFAULT 1,
         created_at REAL NOT NULL, last_at REAL NOT NULL, action TEXT, resolved_at REAL);
+    CREATE TABLE IF NOT EXISTS asks(
+        id INTEGER PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL, name TEXT NOT NULL, contact TEXT, message TEXT, ip TEXT,
+        state TEXT NOT NULL DEFAULT 'new', pin_id INTEGER, created_at REAL NOT NULL, updated_at REAL);
     CREATE INDEX IF NOT EXISTS views_started ON views(started_at);
     CREATE INDEX IF NOT EXISTS events_ts ON events(ts);
     """)
+    # Public visitors share this entry. Its "PIN" has letters in it, so nobody can sign in with it.
+    con.execute("INSERT OR IGNORE INTO pins(id,pin,label,created_at) VALUES(?,'public','Public visitor',0)", (PUBLIC_PIN,))
     return con
 
 
@@ -178,6 +193,7 @@ class Viewer:
         self.bytes = 0
         self.flushed = 0
         self.sockets = set()
+        self.until = None  # public visits end by themselves
 
 
 LIVE = {}  # token_hash -> Viewer
@@ -199,7 +215,12 @@ def end_session(token_hash, reason):
         end_view(v, reason)
 
 
-def current_session(request):
+def public_on():
+    return bool(setting("public_on", False))
+
+
+def current_session(request, guest=False):
+    """The signed-in viewer. Public visitors only count where the caller asks for guest=True."""
     token = request.cookies.get(COOKIE)
     if not token or len(token) > 100:
         return None
@@ -212,6 +233,8 @@ def current_session(request):
         return None
     if row["deleted"] or row["revoked_at"] or (row["pin_expires"] and row["pin_expires"] <= now):
         end_session(th, "PIN no longer valid")
+        return None
+    if row["pin_id"] == PUBLIC_PIN and not (guest and public_on()):
         return None
     return row
 
@@ -259,13 +282,134 @@ async def admin_only_mw(request, handler):
     return await handler(request)
 
 
-def page(name):
+def page(name, cls=""):
+    if cls:
+        with open(os.path.join(STATIC, name), encoding="utf-8") as f:
+            return web.Response(text=f.read().replace("<body>", f'<body class="{cls}">', 1), content_type="text/html",
+                                headers={"Cache-Control": "no-store"})
     return web.FileResponse(os.path.join(STATIC, name), headers={"Cache-Control": "no-store"})
 
 
 # ------------------------------------------------------- public: pages
 async def index(request):
-    return page("watch.html" if current_session(request) else "login.html")
+    if current_session(request):
+        return page("watch.html")
+    return page("login.html", "open" if public_on() else "")
+
+
+async def public_page(request):
+    if current_session(request):
+        raise web.HTTPFound("/")
+    if current_session(request, guest=True):
+        return page("watch.html", "guest")
+    return page("public.html")
+
+
+def network_of(ip):
+    """One home: a single IPv4 address, or the /64 that IPv6 homes get."""
+    try:
+        if ipaddress.ip_address(ip).version == 6:
+            return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+    except ValueError:
+        pass
+    return ip
+
+
+def guest_wait(request):
+    """Seconds until this browser, or this home, can start another public visit."""
+    now, window = time.time(), GUEST_SECONDS + GUEST_WAIT
+    until = [now]
+    mine = DB.execute("SELECT created_at FROM sessions WHERE token_hash=? AND pin_id=?",
+                      (h(request.cookies.get(COOKIE, "")[:100]), PUBLIC_PIN)).fetchone()
+    if mine:
+        until.append(mine["created_at"] + window)
+    home = network_of(client_ip(request))
+    visits = [r["created_at"] for r in DB.execute(
+        "SELECT created_at, ip FROM sessions WHERE pin_id=? AND created_at>? ORDER BY created_at", (PUBLIC_PIN, now - window))
+        if network_of(r["ip"]) == home]
+    if len(visits) >= GUESTS_PER_IP:
+        until.append(visits[-GUESTS_PER_IP] + window)
+    return round(max(until) - now)
+
+
+def guests_full():
+    return sum(v.pin_id == PUBLIC_PIN for v in LIVE.values()) >= setting("public_spots", 5)
+
+
+def asked(request):
+    return DB.execute("SELECT * FROM asks WHERE token_hash=?", (h(request.cookies.get(ASK_COOKIE, "")[:100]),)).fetchone()
+
+
+def ask_state(row):
+    if not row:
+        return None
+    if row["state"] != "approved":
+        return {"state": row["state"]}
+    pin = DB.execute("SELECT * FROM pins WHERE id=?", (row["pin_id"],)).fetchone()
+    if not pin or pin_state(pin) != "active":
+        return {"state": "ended"}
+    return {"state": "approved", "pin": pin["pin"], "expires_at": pin["expires_at"]}
+
+
+async def public_state(request):
+    return web.json_response({
+        "on": public_on(), "member": bool(current_session(request)), "watching": bool(current_session(request, guest=True)),
+        "minutes": GUEST_SECONDS // 60, "wait": guest_wait(request), "ask": ask_state(asked(request))})
+
+
+def give_cookie(request, resp, name, token, seconds):
+    resp.set_cookie(name, token, max_age=seconds, httponly=True, samesite="Strict", path="/",
+                    secure=request.headers.get("X-Forwarded-Proto") == "https")
+    return resp
+
+
+async def public_start(request):
+    if not same_origin(request):
+        return web.json_response({"error": "That didn't work. Reload the page and try again."}, status=403)
+    if current_session(request, guest=True):
+        return web.json_response({"ok": True})
+    if not public_on():
+        return web.json_response({"error": "The public page is closed right now."}, status=403)
+    if cameras_off():
+        return web.json_response({"error": "The cameras are off right now. Try again later."}, status=503)
+    if guest_wait(request) > 0:
+        return web.json_response({"error": "wait"}, status=429)
+    if guests_full():
+        return web.json_response({"error": "All the public viewing spots are taken. Try again in a few minutes."}, status=429)
+    now, token = time.time(), secrets.token_urlsafe(32)
+    DB.execute("INSERT INTO sessions(token_hash,pin_id,created_at,expires_at,ip,ua) VALUES(?,?,?,?,?,?)",
+               (h(token), PUBLIC_PIN, now, now + GUEST_SECONDS, client_ip(request), request.headers.get("User-Agent", "")[:400]))
+    # The cookie outlives the visit, so this browser's wait can be told apart from a neighbour's.
+    return give_cookie(request, web.json_response({"ok": True}), COOKIE, token, GUEST_SECONDS + GUEST_WAIT)
+
+
+async def ask_access(request):
+    """Someone on the public page would like a PIN. The answer shows up in the same browser."""
+    if not same_origin(request) or not public_on():
+        return web.json_response({"error": "Requests are closed right now."}, status=403)
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict):
+        raise web.HTTPBadRequest()
+    name, contact, message = clean(body.get("name"), 60), clean(body.get("contact"), 120), clean(body.get("message"), 300)
+    if not name:
+        return web.json_response({"error": "Add your name, so the owner knows who's asking."}, status=400)
+    before = asked(request)
+    if before and before["state"] in ("new", "declined"):
+        return web.json_response({"error": "You've already asked."}, status=409)
+    if DB.execute("SELECT COUNT(*) FROM asks WHERE state='new'").fetchone()[0] >= 50:
+        return web.json_response({"error": "There are too many requests waiting right now. Try again another day."}, status=429)
+    if too_fast("ask", network_of(client_ip(request)), 3, 86400):
+        return web.json_response({"error": "That's a lot of requests for one day. Try again tomorrow."}, status=429)
+    token = secrets.token_urlsafe(32)
+    DB.execute("INSERT INTO asks(token_hash,name,contact,message,ip,created_at) VALUES(?,?,?,?,?,?)",
+               (h(token), name, contact or None, message or None, client_ip(request), time.time()))
+    event("access_asked", client_ip(request), name)
+    if not too_fast("ask alert", "everyone", 6, 3600):
+        notify(request.app, "Access request", "Someone on the public page asked for a PIN. Open PrintCam admin to answer.")
+    return give_cookie(request, web.json_response({"ask": {"state": "new"}}), ASK_COOKIE, token, ASK_DAYS * 86400)
 
 
 class Limiter:
@@ -385,19 +529,20 @@ async def logout(request):
 
 
 async def me(request):
-    s = current_session(request)
+    s = current_session(request, guest=True)
     if not s:
         return web.json_response({"error": "signed_out"}, status=401)
-    return web.json_response({"label": s["label"], "cameras": CAMERAS, "hd": list(HD), "model": CONF["model_3d"]})
+    return web.json_response({"label": s["label"], "cameras": CAMERAS, "hd": [] if s["pin_id"] == PUBLIC_PIN else list(HD), "model": CONF["model_3d"]})
 
 
 async def heartbeat(request):
     """Every 10 s from the watch page. Registers the viewer, enforces the limit."""
     if not same_origin(request):
         return web.json_response({"error": "bad_origin"}, status=403)
-    s = current_session(request)
+    s = current_session(request, guest=True)
     if not s:
         return web.json_response({"error": "signed_out"}, status=401)
+    guest = s["pin_id"] == PUBLIC_PIN
     try:
         body = await request.json()
     except Exception:
@@ -409,8 +554,11 @@ async def heartbeat(request):
     th = s["token_hash"]
     v = LIVE.get(th)
     if not v:
+        # Public visitors have their own spots, so they never take a friend's.
+        if guest and guests_full():
+            return web.json_response({"error": "full", "limit": setting("public_spots", 5)}, status=429)
         limit = setting("max_viewers", 4)
-        if len(LIVE) >= limit:
+        if not guest and sum(v.pin_id != PUBLIC_PIN for v in LIVE.values()) >= limit:
             event("viewer_limit", client_ip(request), s["label"], f"{limit} of {limit} spots in use")
             return web.json_response({"error": "full", "limit": limit}, status=429)
         ip, ua = client_ip(request), request.headers.get("User-Agent", "")
@@ -418,6 +566,7 @@ async def heartbeat(request):
         cur = DB.execute("INSERT INTO views(token_hash,pin_id,label,ip,device,started_at,last_seen) "
                          "VALUES(?,?,?,?,?,?,?)", (th, s["pin_id"], s["label"], ip, device_of(ua), now, now))
         v = LIVE[th] = Viewer(cur.lastrowid, th, s["pin_id"], s["label"], ip, device_of(ua))
+        v.until = s["expires_at"] if guest else None
     v.last_seen = time.time()
     v.cameras |= cams
     pb = body.get("playback")
@@ -430,12 +579,12 @@ async def heartbeat(request):
                              f"FREEZES+{st.get('new_freezes')} backwards+{st.get('new_backwards')} apart={st.get('apart')}ms")
         if parts:
             log.info("playback %s (%s): %s", v.label, v.device, " | ".join(parts))
-    return web.json_response({"ok": True, "viewers": len(LIVE)})
+    return web.json_response({"ok": True, "viewers": len(LIVE), "left": round(v.until - time.time()) if v.until else None})
 
 
 async def leave(request):
     """sendBeacon on page close, so the log shows when they really left."""
-    s = current_session(request)
+    s = current_session(request, guest=True)
     if s and s["token_hash"] in LIVE:
         end_view(LIVE[s["token_hash"]], "paused, nobody answered" if request.query.get("why") == "idle" else "closed the page")
     return web.Response(status=204)
@@ -448,7 +597,7 @@ def cameras_off():
 def live_viewer(request):
     if cameras_off():
         return None
-    s = current_session(request)
+    s = current_session(request, guest=True)
     if not s:
         return None
     return LIVE.get(s["token_hash"])
@@ -462,6 +611,9 @@ async def stream_ws(request):
     v = live_viewer(request)
     if not v:
         raise web.HTTPUnauthorized()
+    guest = v.pin_id == PUBLIC_PIN
+    if guest and len(v.sockets) >= GUEST_STREAMS:
+        raise web.HTTPTooManyRequests()
     # No WebSocket ping: on a slow phone the ping queues behind video and the
     # stream gets cut for nothing. The page's 10 s heartbeat detects real
     # departures, and housekeeping closes these sockets when it stops.
@@ -470,7 +622,7 @@ async def stream_ws(request):
     v.sockets.add(ws)
     v.cameras.add(src)
     opened, start_bytes, who = time.time(), v.bytes, "viewer"
-    hd = request.query.get("q") == "hd" and src in HD
+    hd = request.query.get("q") == "hd" and src in HD and not guest
     upstream_url = GO2RTC.replace("http", "ws", 1) + f"/api/ws?src={HD[src] if hd else src}"
     try:
         async with request.app["http"].ws_connect(upstream_url, max_msg_size=0) as up:
@@ -519,11 +671,11 @@ async def client_log(request):
     """Player errors from viewers' browsers, so problems on their phones show up in the log."""
     if not same_origin(request):
         raise web.HTTPForbidden()
-    s = current_session(request)
+    s = current_session(request, guest=True)
     if not s:
         raise web.HTTPUnauthorized()
     n = CLIENT_REPORTS.get(s["token_hash"], 0)
-    if n < 30:
+    if n < (5 if s["pin_id"] == PUBLIC_PIN else 30):
         CLIENT_REPORTS[s["token_hash"]] = n + 1
         try:
             body = await request.json()
@@ -965,11 +1117,11 @@ async def admin_timelapse(request):
 
 
 # ------------------------------------------------- friends' extras
-async def friend(request, viewing=False):
+async def friend(request, viewing=False, guest=False):
     """Session and JSON body for a friend's POST, or the matching HTTP error."""
     if not same_origin(request):
         raise web.HTTPForbidden()
-    s = current_session(request)
+    s = current_session(request, guest=guest)
     if not s:
         raise web.HTTPUnauthorized()
     if cameras_off():
@@ -1284,7 +1436,7 @@ def model_state(locked):
 
 
 async def public_model(request):
-    s = current_session(request)
+    s = current_session(request, guest=True)
     if not s:
         raise web.HTTPUnauthorized()
     if cameras_off():
@@ -1308,7 +1460,7 @@ async def admin_model(request):
 
 
 async def react(request):
-    s, body = await friend(request, viewing=True)
+    s, body = await friend(request, viewing=True, guest=True)
     kind = body.get("kind")
     if kind not in REACTIONS:
         raise web.HTTPBadRequest()
@@ -1334,6 +1486,8 @@ CLOSED = set()  # prints seen past halfway, for when Klipper doesn't answer
 
 def game_state(pin_id, st):
     """choice: True, False or None (not asked yet). locked: hide the name and model. wait: in from the next print."""
+    if pin_id == PUBLIC_PIN:  # the public page has no game: the name is always hidden there, the model isn't
+        return {"choice": False, "starting": False, "print": None, "locked": False, "wait": False}
     row = DB.execute("SELECT playing FROM players WHERE pin_id=?", (pin_id,)).fetchone()
     choice = bool(row["playing"]) if row else None
     p, starting = open_print(), False
@@ -1644,13 +1798,19 @@ def notify(app, title, text, urgent=False):
 
 async def extras(request):
     """Everything below the video that isn't print status, in one poll."""
-    s = current_session(request)
+    s = current_session(request, guest=True)
     if not s:
         raise web.HTTPUnauthorized()
     if cameras_off():
         return web.json_response({"error": "off"}, status=503)
     st = await fetch_status(request.app)
     game = game_state(s["pin_id"], st)
+    if s["pin_id"] == PUBLIC_PIN:
+        p, model = latest_print(), model_state(False)
+        return web.json_response({
+            "reactions": dict(DB.execute("SELECT kind,n FROM reactions WHERE print_id=?", (p["id"],)).fetchall()) if p else {},
+            "guess": None, "game": game_public(game), "timelapse": None, "requests": [], "autofocus": [],
+            "model": {k: v for k, v in model.items() if k != "file"} if model else None})
     p, tl = latest_print(), newest_timelapse_print()
     tl_print = DB.execute("SELECT file FROM prints WHERE id=?", (tl,)).fetchone() if tl else None
     return web.json_response({
@@ -1672,6 +1832,10 @@ async def admin_inbox(request):
                     for r in DB.execute("SELECT * FROM reports WHERE resolved_at IS NULL ORDER BY last_at DESC")],
         "requests": [dict(r) for r in DB.execute(
             "SELECT * FROM requests ORDER BY CASE state WHEN 'new' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, id DESC LIMIT 60")],
+        "asks": [dict(r) for r in DB.execute(
+            "SELECT a.id,a.name,a.contact,a.message,a.state,a.created_at,p.pin,p.expires_at FROM asks a "
+            "LEFT JOIN pins p ON p.id=a.pin_id AND p.deleted=0 AND p.revoked_at IS NULL "
+            "ORDER BY a.state='new' DESC, a.id DESC LIMIT 60")],
         "guess": admin_guesses(),
         "cameras": [{"id": c, "name": n, "power": CONF["cameras"][c]["power_url"],
                      "autofocus": bool(FOCUS_READY.get(c))} for c, n in CAMERAS.items()],
@@ -1715,7 +1879,7 @@ async def admin_request(request):
 
 
 async def status(request):
-    s = current_session(request)
+    s = current_session(request, guest=True)
     if not s:
         raise web.HTTPUnauthorized()
     if cameras_off():
@@ -1727,6 +1891,8 @@ async def status(request):
     t = MODEL["track"]
     if not st.get("layer") and t and MODEL["done"] is None and t.at and running_print(st):
         st.update(layer=t.layer(), layers=t.layers)  # the slicer doesn't tell Klipper, the model knows
+    if s["pin_id"] == PUBLIC_PIN:
+        st.update(secret=bool(st.get("file")), file="")
     return web.json_response(st)
 
 
@@ -1738,7 +1904,7 @@ def pin_rows():
           (SELECT COUNT(*) FROM views v WHERE v.pin_id=p.id) AS view_count,
           (SELECT COALESCE(SUM(COALESCE(v.ended_at, v.last_seen) - v.started_at),0) FROM views v WHERE v.pin_id=p.id) AS watch_seconds,
           (SELECT MAX(v.last_seen) FROM views v WHERE v.pin_id=p.id) AS last_watched
-        FROM pins p WHERE p.deleted=0 ORDER BY p.created_at DESC""").fetchall()
+        FROM pins p WHERE p.deleted=0 AND p.id>0 ORDER BY p.created_at DESC""").fetchall()
     out = []
     for r in rows:
         d = dict(r)
@@ -1751,7 +1917,7 @@ def pin_rows():
 def live_rows():
     now = time.time()
     return [{"id": v.view_id, "label": v.label, "ip": v.ip, "device": v.device, "started_at": v.started,
-             "seconds": round(now - v.started), "bytes": v.bytes,
+             "seconds": round(now - v.started), "bytes": v.bytes, "guest": v.pin_id == PUBLIC_PIN,
              "cameras": [CAMERAS[c] for c in sorted(v.cameras)]} for v in LIVE.values()]
 
 
@@ -1766,10 +1932,61 @@ async def admin_overview(request):
         "max_viewers": setting("max_viewers", 4),
         "cameras_off": cameras_off(),
         "model_hidden": model_hidden() if CONF["model_3d"] else None,
+        "public": {"on": public_on(), "spots": setting("public_spots", 5), "minutes": GUEST_SECONDS // 60},
         "pins": pin_rows(),
         "live": live_rows(),
         "status": await fetch_status(request.app),
     })
+
+
+def new_pin(label, length, expires_at):
+    for _ in range(50):
+        pin = "".join(secrets.choice("0123456789") for _ in range(length))
+        if len(set(pin)) > 2 and not DB.execute("SELECT 1 FROM pins WHERE pin=?", (pin,)).fetchone():
+            break
+    pid = DB.execute("INSERT INTO pins(pin,label,created_at,expires_at) VALUES(?,?,?,?)",
+                     (pin, label, time.time(), expires_at)).lastrowid
+    return pid, pin
+
+
+async def admin_public(request):
+    """The page anyone can watch for a few minutes: on or off, and how many at once."""
+    body = await request.json()
+    on, spots = body.get("on", public_on()), body.get("spots", setting("public_spots", 5))
+    if not isinstance(on, bool) or type(spots) is not int or not 1 <= spots <= 20:
+        return web.json_response({"error": "Choose between 1 and 20 public spots."}, status=400)
+    if spots != setting("public_spots", 5):
+        set_setting("public_spots", spots)
+        event("setting_changed", request.remote, None, f"public spots {spots}")
+    if on != public_on():
+        set_setting("public_on", on)
+        event("setting_changed", request.remote, None, f"public page {'on' if on else 'off'}")
+        if not on:
+            for s in DB.execute("SELECT token_hash FROM sessions WHERE pin_id=? AND ended_at IS NULL", (PUBLIC_PIN,)).fetchall():
+                end_session(s["token_hash"], "public page turned off")
+    return web.json_response({"ok": True, "on": on, "spots": spots})
+
+
+async def admin_ask(request):
+    aid, body = int(request.match_info["id"]), await request.json()
+    row = DB.execute("SELECT * FROM asks WHERE id=?", (aid,)).fetchone()
+    if not row:
+        raise web.HTTPNotFound()
+    state, pin = body.get("state"), None
+    if state == "deleted":
+        DB.execute("DELETE FROM asks WHERE id=?", (aid,))
+    elif state not in ("approved", "declined"):
+        raise web.HTTPBadRequest()
+    elif row["state"] != "new":
+        return web.json_response({"error": "This request already has an answer."}, status=409)
+    else:
+        pid = None
+        if state == "approved":
+            expires_in = body.get("expires_in")
+            pid, pin = new_pin(row["name"], 6, time.time() + int(expires_in) if expires_in else None)
+        DB.execute("UPDATE asks SET state=?, pin_id=?, updated_at=? WHERE id=?", (state, pid, time.time(), aid))
+    event("access_answered", request.remote, row["name"], state)
+    return web.json_response({"ok": True, "pin": pin})
 
 
 async def admin_create_pin(request):
@@ -1782,19 +1999,14 @@ async def admin_create_pin(request):
         return web.json_response({"error": "PIN length must be 6, 7 or 8 digits."}, status=400)
     expires_in = body.get("expires_in")
     expires_at = time.time() + int(expires_in) if expires_in else None
-    for _ in range(50):
-        pin = "".join(secrets.choice("0123456789") for _ in range(length))
-        if len(set(pin)) > 2 and not DB.execute("SELECT 1 FROM pins WHERE pin=?", (pin,)).fetchone():
-            break
-    DB.execute("INSERT INTO pins(pin,label,created_at,expires_at) VALUES(?,?,?,?)",
-               (pin, label, time.time(), expires_at))
+    _, pin = new_pin(label, length, expires_at)
     event("pin_created", request.remote, label, f"{length} digits" + (", expires" if expires_at else ", no expiry"))
     return web.json_response({"pin": pin, "label": label, "expires_at": expires_at})
 
 
 async def admin_revoke_pin(request):
     pid = int(request.match_info["id"])
-    row = DB.execute("SELECT * FROM pins WHERE id=?", (pid,)).fetchone()
+    row = DB.execute("SELECT * FROM pins WHERE id=? AND id>0", (pid,)).fetchone()
     if not row:
         raise web.HTTPNotFound()
     DB.execute("UPDATE pins SET revoked_at=? WHERE id=? AND revoked_at IS NULL", (time.time(), pid))
@@ -1820,7 +2032,7 @@ async def admin_enable_pin(request):
 
 async def admin_delete_pin(request):
     pid = int(request.match_info["id"])
-    row = DB.execute("SELECT * FROM pins WHERE id=?", (pid,)).fetchone()
+    row = DB.execute("SELECT * FROM pins WHERE id=? AND id>0", (pid,)).fetchone()
     if not row:
         raise web.HTTPNotFound()
     if pin_state(row) == "active":
@@ -1959,7 +2171,9 @@ async def housekeeping(app):
         await asyncio.sleep(5)
         now = time.time()
         for v in list(LIVE.values()):
-            if now - v.last_seen > HEARTBEAT_STALE:
+            if v.until and now >= v.until:
+                end_session(v.token_hash, "time was up")
+            elif now - v.last_seen > HEARTBEAT_STALE:
                 end_view(v, "connection lost")
             elif v.bytes != v.flushed:
                 DB.execute("UPDATE views SET last_seen=?, bytes=?, cameras=? WHERE id=?",
@@ -1969,6 +2183,7 @@ async def housekeeping(app):
             cut = now - LOG_RETENTION_DAYS * 86400
             DB.execute("DELETE FROM events WHERE ts < ?", (cut,))
             DB.execute("DELETE FROM views WHERE started_at < ?", (cut,))
+            DB.execute("DELETE FROM asks WHERE created_at < ?", (cut,))
             DB.execute("DELETE FROM sessions WHERE expires_at < ?", (cut,))
             DB.execute("DELETE FROM admin_sessions WHERE expires_at < ?", (now,))
             DB.execute("DELETE FROM reports WHERE resolved_at < ?", (cut,))
@@ -2007,6 +2222,10 @@ def static_routes(app):
 def build_public():
     app = web.Application(middlewares=[headers_mw], client_max_size=64 * 1024)
     app.router.add_get("/", index)
+    app.router.add_get("/public", public_page)
+    app.router.add_get("/api/public", public_state)
+    app.router.add_post("/api/public", public_start)
+    app.router.add_post("/api/ask", ask_access)
     app.router.add_post("/api/login", login)
     app.router.add_post("/api/logout", logout)
     app.router.add_get("/api/me", me)
@@ -2048,6 +2267,8 @@ def build_admin(public):
     app.router.add_post("/api/live/{id:\\d+}/kick", admin_kick)
     app.router.add_post("/api/settings", admin_settings)
     app.router.add_post("/api/access", admin_access)
+    app.router.add_post("/api/public", admin_public)
+    app.router.add_post("/api/ask/{id:\\d+}", admin_ask)
     app.router.add_get("/api/gauges", admin_gauges)
     app.router.add_post("/api/gauge/{cam}", admin_set_gauge)
     app.router.add_post("/api/model", admin_model)

@@ -96,7 +96,7 @@ function renderLive(live) {
     live.map((v) => [v.label, v.device, v.ip, v.cameras.join(', ') || 'Starting', {text: dur(v.seconds), cls: 'num'},
       {text: bytes(v.bytes), cls: 'num'},
       button('Remove', 'danger', async () => {
-        if (!confirm(`Remove ${v.label} from the stream? Their PIN still works unless you revoke it too.`)) return;
+        if (!confirm(`Remove ${v.label} from the stream? ${v.guest ? 'They can come back in about an hour.' : 'Their PIN still works unless you revoke it too.'}`)) return;
         try { await api(`/api/live/${v.id}/kick`, {}); toast(`${v.label} was removed.`); refresh(); } catch (e) { toast(e.message); }
       }, `kick-${v.id}`)]),
     'Nobody is watching right now.');
@@ -148,6 +148,7 @@ async function refresh() {
     if (document.activeElement !== $('limit')) $('limit').value = o.max_viewers;
     renderAccess(o.cameras_off);
     renderModelAccess(o.model_hidden);
+    renderPublic(o.public);
     liveCount = o.live.length;
     renderLive(o.live);
     renderPins(o.pins);
@@ -171,7 +172,7 @@ function renderAccess(off) {
   $('h-access').textContent = off ? 'Cameras are off' : 'Cameras are on';
   $('access-text').textContent = off
     ? 'Nobody can watch. PINs still work, and anyone who leaves the page open sees the picture again when you turn the cameras back on. The camera check below still works for you.'
-    : 'Anyone with an active PIN can watch.';
+    : 'Anyone with an active PIN can watch. So can anyone at all, while the public page is on.';
   const b = $('access-btn');
   b.textContent = off ? 'Turn cameras on' : 'Turn cameras off';
   b.className = off ? 'btn' : 'btn danger';
@@ -211,12 +212,49 @@ $('model-btn').addEventListener('click', async () => {
   } catch (e) { toast(e.message); } finally { $('model-btn').disabled = false; }
 });
 
+// ---------- public page ----------
+let isPublic = false;
+function renderPublic(p) {
+  isPublic = p.on;
+  $('h-public').textContent = p.on ? 'Public page is on' : 'Public page is off';
+  const text = $('public-text');
+  const what = `anyone can watch for ${p.minutes} minutes without a PIN, in SD, without the print's name`;
+  if (p.on && !publicUrl) text.textContent = `At your viewer page's address with /public on the end, ${what}.`;
+  else if (p.on) {
+    const a = el('a', '', `${publicUrl.replace(/^https?:\/\//, '')}/public`);
+    a.href = `${publicUrl}/public`;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    if (text.querySelector('a')?.href !== a.href) text.replaceChildren('At ', a, `, ${what}.`);
+  } else text.textContent = `When it's on, ${what}.`;
+  if (document.activeElement !== $('spots')) $('spots').value = p.spots;
+  $('public-btn').textContent = p.on ? 'Turn public page off' : 'Turn public page on';
+}
+async function savePublic(change, done) {
+  try {
+    const r = await api('/api/public', change);
+    toast(done(r));
+    refresh();
+    loadLog();
+  } catch (e) { toast(e.message); }
+}
+$('public-btn').addEventListener('click', () => {
+  if (!isPublic && !confirm('Turn the public page on? Anyone with the link can then see your cameras.')) return;
+  savePublic({on: !isPublic}, (r) => (r.on ? 'The public page is on.' : 'The public page is off. Public visitors were disconnected.'));
+});
+$('spots-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  $('spots').blur();
+  savePublic({spots: Number($('spots').value)}, (r) => `Public spots set to ${r.spots}.`);
+});
+
 // ---------- log ----------
 const EVENT_TEXT = {
   cameras_off: 'Cameras turned off', cameras_on: 'Cameras turned back on', print_deleted: 'Print pictures deleted',
   login_ok: 'Signed in', login_failed: 'Wrong PIN', login_expired: 'Expired PIN used', ip_locked: 'IP address locked out',
   viewer_limit: 'Turned away (viewer limit)', pin_created: 'PIN created', pin_revoked: 'PIN revoked', pin_enabled: 'PIN re-enabled', pin_removed: 'PIN removed',
   camera_report: 'Camera problem', camera_focus: 'Camera refocused', admin_login: 'Admin signed in', admin_login_failed: 'Wrong admin password', timelapse_failed: "Timelapse couldn't be made",
+  access_asked: 'Asked for access', access_answered: 'Access request answered',
   request_new: 'Print request', request_answered: 'Request answered',
   viewer_removed: 'Viewer removed', setting_changed: 'Setting changed',
   stream_drop: 'Camera stream dropped', player_error: 'Player problem on their device',
@@ -598,18 +636,42 @@ $('answers-form').addEventListener('submit', async (e) => {
   } catch (err) { toast(err.message); } finally { $('answers-save').disabled = false; }
 });
 
+// ---------- people asking for a PIN ----------
+const ASK_STATE = {new: 'Waiting', approved: 'Approved', declined: 'Declined'};
+function askRow(a) {
+  const actions = el('div', 'row-actions');
+  const act = (text, cls, body, done) => button(text, cls, async () => {
+    try { await api(`/api/ask/${a.id}`, body()); toast(done); loadInbox(); refresh(); loadLog(); } catch (e) { toast(e.message); }
+  }, `ask-${text}-${a.id}`);
+  if (a.state === 'new') {
+    const time = $('expires').cloneNode(true);
+    time.id = `ask-time-${a.id}`;
+    time.dataset.key = time.id;
+    time.value = '604800';
+    time.setAttribute('aria-label', `How long ${a.name}'s PIN works`);
+    actions.append(time, act('Approve', '', () => ({state: 'approved', expires_in: time.value ? Number(time.value) : null}), `${a.name} sees the PIN in the browser they asked from.`),
+      act('Decline', 'quiet', () => ({state: 'declined'}), 'Declined.'));
+  } else {
+    if (a.pin) actions.append(button('Copy message', 'quiet', () => copy(shareText(a.pin, a.expires_at)), `ask-copy-${a.id}`));
+    actions.append(act('Delete', 'danger', () => ({state: 'deleted'}), 'Request deleted.'));
+  }
+  return [a.name, a.contact || '', a.message || '', when(a.created_at), ASK_STATE[a.state] || a.state, actions];
+}
+
 async function loadInbox() {
   try {
     const d = await api('/api/inbox');
     const json = JSON.stringify(d);
     if (json === inboxJson) return;  // unchanged: keep focus and scroll where they are
     inboxJson = json;
-    const waiting = d.reports.length + d.requests.filter((r) => r.state === 'new').length;
+    const waiting = d.reports.length + d.asks.filter((a) => a.state === 'new').length + d.requests.filter((r) => r.state === 'new').length;
     document.title = waiting ? `(${waiting}) PrintCam admin` : 'PrintCam admin';
 
     const focusKey = document.activeElement?.dataset?.key;
     $('problems').classList.toggle('hidden', !d.reports.length);
     $('problem-cards').replaceChildren(...d.reports.map((r) => reportCard(r, d.cameras.find((c) => c.id === r.cam) || {})));
+    $('asks-section').classList.toggle('hidden', !d.asks.length);
+    table('asks', ['Who', 'Contact', 'Message', 'Sent', 'Status', ''], d.asks.map(askRow), '');
     table('requests', ['What', 'Who', 'Sent', 'Status', ''], d.requests.map(requestRow),
       'No requests yet. Friends can send one from the watch page.');
     for (const c of d.cameras) document.querySelector(`[data-actions="${c.id}"]`)?.replaceChildren(...camActions(c, 'check'));

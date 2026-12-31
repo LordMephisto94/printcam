@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>PrintCam</title>
+<link rel="icon" href="/static/favicon.png">
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/public.js"></script>
+</head>
+<body>
+<main class="login-wrap">
+  <div class="login">
+    <img src="/static/logo.svg" alt="PrintCam">
+    <div>
+      <h1 id="title">Watch the printer live</h1>
+      <p class="muted" id="text" aria-live="polite">Loading…</p>
+    </div>
+    <p class="error-text" id="error" role="alert"></p>
+    <button class="btn hidden" type="button" id="go">Watch</button>
+    <button class="btn quiet hidden" type="button" id="ask">Request unlimited access</button>
+    <p><a href="/">I have a PIN</a></p>
+    <small class="hidden" id="small">Your visit is logged (time and IP address) so the owner can see who's watching.</small>
+  </div>
+</main>
+</body>
+</html>

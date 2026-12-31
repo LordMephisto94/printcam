@@ -16,6 +16,7 @@
 - **A progress bar on the camera picture** that you can drag onto your printer's upright, so it fills up as the print goes
 - **PINs for friends.** You choose who can watch and for how long, and you can switch a PIN off, and back on, at any time
 - **"Are you still watching?"** pauses forgotten pages after 2 hours, so they don't use up your internet. Viewers can turn it off in Settings
+- **A public page, if you want one.** Anyone can watch for 10 minutes without a PIN, and ask you for one. It's off until you turn it on
 - **Timelapses and pictures** of every print, made automatically
 - **Extras for friends:** reactions, print requests, and a "guess what's being printed" game
 - **An admin page** showing who's watching, with one button that turns the cameras off for everyone
@@ -159,6 +160,20 @@ To open it from **another device at home**, swap `localhost` for the address of 
 
 Right now PrintCam only works at home. **Don't open ports on your router to change that.** There are safer ways, and the easiest is free: see [Watching from anywhere](docs/remote-access.md).
 
+## Let anyone watch for a few minutes
+
+PrintCam has a public page for people without a PIN. It's **off** until you press **Turn public page on** on the admin page. Its address is your watch page's address with `/public` on the end.
+
+- **Visitors get 10 minutes.** After that they wait an hour. A home can have three visits in about that time.
+- **They see** the cameras in SD, the progress and temperatures, the 3D view and reactions.
+- **They don't see** the print's name, pictures, timelapses, print requests or the guessing game.
+- **They have their own spots,** so they never take a friend's. You choose how many.
+- **They can ask for a PIN** with **Request unlimited access**. Answer under **Access requests** on the admin page. If you approve, the PIN appears in the browser they asked from.
+
+Before you turn it on, look at what your cameras show. Anyone with the link will see it. The 3D view can also be copied by someone determined, so use **Hide 3D view** if a model is private.
+
+If you use a tunnel or proxy, check that [visitors' real addresses reach PrintCam](docs/remote-access.md#why-trusted-proxies-matter). Otherwise all visitors look like one home and share its three visits.
+
 ## Everyday jobs
 
 Run these in the `printcam` folder (`cd ~/printcam` if you used the one line).
@@ -250,7 +265,7 @@ Still stuck? [Open an issue](https://github.com/LordMephisto94/printcam/issues) 
 
 ## Is it safe?
 
-- **Nobody gets in without a PIN.** After five wrong tries, that visitor has to wait 15 minutes.
+- **Nobody gets in without a PIN,** unless you turn on the [public page](#let-anyone-watch-for-a-few-minutes). After five wrong tries, that visitor has to wait 15 minutes.
 - **PrintCam only reads from your printer.** It has no buttons that control it.
 - **Your cameras are never exposed.** Viewers only ever talk to PrintCam.
 - **The admin page** needs your password and refuses anyone from outside your home network. Never forward port 8091 on your router or put it behind a public address.

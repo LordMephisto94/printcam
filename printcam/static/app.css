@@ -115,6 +115,20 @@ input:hover, select:hover { border-color: #3d3170; }
 .login .btn { width: 100%; min-height: 50px; font-size: 1.05rem; }
 .login small { color: var(--text-soft); }
 
+/* ---------- public page ---------- */
+.guest .members { display: none !important; }
+.guest-bar, .open-only { display: none; }
+.open .open-only { display: block; }
+.guest .guest-bar {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 16px;
+}
+.guest-bar strong { font-variant-numeric: tabular-nums; }
+.dialog .answer { display: grid; gap: 16px; }
+.dialog .pin { font-size: 2rem; font-weight: 700; letter-spacing: .15em; font-variant-numeric: tabular-nums; }
+.admin .access > .row-actions { display: flex; flex: 0 1 auto; align-items: center; }
+.row-actions select { width: auto; min-height: 36px; font-size: .9rem; }
+
 /* ---------- watch page ---------- */
 .watch { width: min(1500px, 100%); margin: 0 auto; padding: clamp(12px, 2.5vw, 24px); display: grid; gap: 16px; }
 .view-switch { display: flex; gap: 6px; flex-wrap: wrap; }

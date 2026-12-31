@@ -17,7 +17,7 @@
     <span id="hello"></span>
   </div>
   <div class="topbar-end">
-    <details class="menu" id="settings">
+    <details class="menu members" id="settings">
       <summary class="btn quiet small">Settings</summary>
       <div class="menu-panel">
         <label class="switch-row">
@@ -38,12 +38,16 @@
 </header>
 
 <main class="watch" id="watch">
+  <div class="guest-bar">
+    <p><strong id="guest-left" role="timer"></strong> left on the public page</p>
+    <button class="btn small" type="button" id="guest-ask">Request unlimited access</button>
+  </div>
   <div class="toolbar">
     <div class="view-switch" role="group" aria-label="Choose camera view" id="views"></div>
     <div class="toolbar-end">
       <div class="view-switch quality hidden" id="quality" role="group" aria-labelledby="quality-name"><span class="muted" id="quality-name">Quality</span></div>
       <p class="muted" id="viewer-count" aria-live="polite"></p>
-      <button class="btn quiet small" id="problem-btn" type="button">Camera problem?</button>
+      <button class="btn quiet small members" id="problem-btn" type="button">Camera problem?</button>
     </div>
   </div>
   <div class="scene" id="scene">
@@ -84,7 +88,7 @@
     <p class="state-line">Loading print status…</p>
   </section>
 
-  <section class="status hidden" id="gallery" aria-labelledby="gallery-title">
+  <section class="status members hidden" id="gallery" aria-labelledby="gallery-title">
     <div>
       <h2 id="gallery-title"></h2>
       <p class="muted" id="gallery-sub"></p>
@@ -92,7 +96,7 @@
     <div class="print-stages" id="gallery-stages"></div>
   </section>
 
-  <section class="status hidden" id="guess" aria-labelledby="guess-title">
+  <section class="status members hidden" id="guess" aria-labelledby="guess-title">
     <div>
       <h2 id="guess-title">Guess the model</h2>
       <p class="muted" id="guess-sub"></p>
@@ -112,7 +116,7 @@
     <ol class="board" id="guess-board"></ol>
   </section>
 
-  <section class="status hidden" id="timelapse" aria-labelledby="timelapse-title">
+  <section class="status members hidden" id="timelapse" aria-labelledby="timelapse-title">
     <div>
       <h2 id="timelapse-title">Latest timelapse</h2>
       <p class="muted" id="timelapse-sub"></p>
@@ -120,7 +124,7 @@
     <div class="videos" id="timelapse-videos"></div>
   </section>
 
-  <section class="status" id="requests" aria-labelledby="requests-title">
+  <section class="status members" id="requests" aria-labelledby="requests-title">
     <div>
       <h2 id="requests-title">Ask for a print</h2>
       <p class="muted">Found something you'd like printed? Send it to the owner and see their answer here.</p>

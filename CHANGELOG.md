@@ -1,5 +1,11 @@
 # Changes
 
+## 1.5.0 (31 December 2026)
+
+- A public page at `/public`, where anyone can watch for 10 minutes without a PIN. It's off until you turn it on, on the admin page.
+- Public visitors only get the cameras in SD, the progress, the 3D view and reactions. The print's name, pictures, timelapses, print requests and the guessing game stay with your friends.
+- Public visitors can ask you for a PIN. You approve or decline on the admin page, and the PIN appears in the browser they asked from.
+
 ## 1.4.0 (28 December 2026)
 
 - The 3D model can be moved as well as turned: right-click drag, two fingers, or the new Move button.
