@@ -11,6 +11,6 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 VOLUME /data
 EXPOSE 8090 8091
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO /dev/null http://127.0.0.1:8090/ || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO /dev/null http://127.0.0.1:8090/static/app.css || exit 1
 ENTRYPOINT ["printcam"]
 CMD ["run"]

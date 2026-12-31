@@ -271,6 +271,22 @@ def admin_session(request):
                       (h(token), h(CONF["password_hash"]), time.time())).fetchone()
 
 
+def maintenance():
+    return bool(setting("maintenance", False))
+
+
+@web.middleware
+async def maintenance_mw(request, handler):
+    """During maintenance viewers get the notice and nothing else. The admin page isn't affected."""
+    if not maintenance() or request.path.startswith("/static/"):
+        return await handler(request)
+    retry = {"Retry-After": "300", "Cache-Control": "no-store"}
+    if request.path.startswith("/api/"):
+        return web.json_response({"error": "maintenance"}, status=503, headers=retry)
+    with open(os.path.join(STATIC, "maintenance.html"), encoding="utf-8") as f:
+        return web.Response(text=f.read(), status=503, content_type="text/html", headers=retry)
+
+
 @web.middleware
 async def admin_only_mw(request, handler):
     if not in_networks(request.remote, CONF["admin_networks"]):
@@ -1931,6 +1947,7 @@ async def admin_overview(request):
         "cameras": CAMERAS,
         "max_viewers": setting("max_viewers", 4),
         "cameras_off": cameras_off(),
+        "maintenance": maintenance(),
         "model_hidden": model_hidden() if CONF["model_3d"] else None,
         "public": {"on": public_on(), "spots": setting("public_spots", 5), "minutes": GUEST_SECONDS // 60},
         "pins": pin_rows(),
@@ -2105,6 +2122,23 @@ async def admin_access(request):
     return web.json_response({"ok": True, "cameras_off": off})
 
 
+async def admin_maintenance(request):
+    on = (await request.json()).get("on")
+    if not isinstance(on, bool):
+        raise web.HTTPBadRequest()
+    if on != maintenance():
+        set_setting("maintenance", on)
+        n = len(LIVE)
+        if on:
+            for v in list(LIVE.values()):
+                if v.token_hash in LISTENERS:
+                    push(LISTENERS[v.token_hash], None)
+                end_view(v, "maintenance started")
+        event("maintenance_on" if on else "maintenance_off", request.remote, None,
+              f"{n} viewer{'s' if n != 1 else ''} disconnected" if on else None)
+    return web.json_response({"ok": True, "maintenance": on})
+
+
 async def admin_log(request):
     limit = min(int(request.query.get("limit", 100)), 500)
     views = [dict(r) for r in DB.execute(
@@ -2220,7 +2254,7 @@ def static_routes(app):
 
 
 def build_public():
-    app = web.Application(middlewares=[headers_mw], client_max_size=64 * 1024)
+    app = web.Application(middlewares=[headers_mw, maintenance_mw], client_max_size=64 * 1024)
     app.router.add_get("/", index)
     app.router.add_get("/public", public_page)
     app.router.add_get("/api/public", public_state)
@@ -2267,6 +2301,7 @@ def build_admin(public):
     app.router.add_post("/api/live/{id:\\d+}/kick", admin_kick)
     app.router.add_post("/api/settings", admin_settings)
     app.router.add_post("/api/access", admin_access)
+    app.router.add_post("/api/maintenance", admin_maintenance)
     app.router.add_post("/api/public", admin_public)
     app.router.add_post("/api/ask/{id:\\d+}", admin_ask)
     app.router.add_get("/api/gauges", admin_gauges)

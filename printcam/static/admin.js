@@ -146,6 +146,7 @@ async function refresh() {
     publicUrl = o.public_url;
     $('public-url').textContent = publicUrl.replace(/^https?:\/\//, '');
     if (document.activeElement !== $('limit')) $('limit').value = o.max_viewers;
+    renderMaintenance(o.maintenance);
     renderAccess(o.cameras_off);
     renderModelAccess(o.model_hidden);
     renderPublic(o.public);
@@ -162,6 +163,33 @@ async function refresh() {
   }
 }
 
+// ---------- maintenance ----------
+let inMaintenance = false;
+function renderMaintenance(on) {
+  inMaintenance = on;
+  $('maintenance').dataset.off = String(on);
+  $('h-maintenance').textContent = on ? 'Maintenance mode is on' : 'Maintenance mode is off';
+  $('maintenance-text').textContent = on
+    ? 'Viewers only see a page saying the 3D printer is under maintenance. This admin page still works. Open pages come back by themselves when you end it.'
+    : 'Closes the whole viewer site, sign-in and public page included, and tells visitors the 3D printer is under maintenance.';
+  $('maintenance-btn').textContent = on ? 'End maintenance' : 'Start maintenance';
+  $('maintenance-btn').className = on ? 'btn' : 'btn quiet';
+}
+
+$('maintenance-btn').addEventListener('click', async () => {
+  const on = !inMaintenance;
+  if (on && liveCount && !confirm(`Start maintenance? ${liveCount === 1 ? 'The person' : `The ${liveCount} people`} watching now will lose the picture straight away.`)) return;
+  const b = $('maintenance-btn');
+  b.disabled = true;
+  try {
+    const r = await api('/api/maintenance', {on});
+    renderMaintenance(r.maintenance);
+    toast(r.maintenance ? 'Maintenance started. Viewers see the notice.' : 'Maintenance ended. The site is open again.');
+    refresh();
+    loadLog();
+  } catch (e) { toast(e.message); } finally { b.disabled = false; }
+});
+
 // ---------- cameras on/off ----------
 let camerasOff = false;
 let liveCount = 0;
@@ -172,6 +200,7 @@ function renderAccess(off) {
   $('h-access').textContent = off ? 'Cameras are off' : 'Cameras are on';
   $('access-text').textContent = off
     ? 'Nobody can watch. PINs still work, and anyone who leaves the page open sees the picture again when you turn the cameras back on. The camera check below still works for you.'
+    : inMaintenance ? 'Nobody can watch until you end maintenance.'
     : 'Anyone with an active PIN can watch. So can anyone at all, while the public page is on.';
   const b = $('access-btn');
   b.textContent = off ? 'Turn cameras on' : 'Turn cameras off';
@@ -180,7 +209,7 @@ function renderAccess(off) {
 
 $('access-btn').addEventListener('click', async () => {
   const turnOff = !camerasOff;
-  if (turnOff && liveCount && !confirm(`Turn the cameras off? ${liveCount === 1 ? 'The person' : `The ${liveCount} people`} watching now lose the picture straight away.`)) return;
+  if (turnOff && liveCount && !confirm(`Turn the cameras off? ${liveCount === 1 ? 'The person' : `The ${liveCount} people`} watching now will lose the picture straight away.`)) return;
   const b = $('access-btn');
   b.disabled = true;
   try {
@@ -250,6 +279,7 @@ $('spots-form').addEventListener('submit', (e) => {
 
 // ---------- log ----------
 const EVENT_TEXT = {
+  maintenance_on: 'Maintenance started', maintenance_off: 'Maintenance ended',
   cameras_off: 'Cameras turned off', cameras_on: 'Cameras turned back on', print_deleted: 'Print pictures deleted',
   login_ok: 'Signed in', login_failed: 'Wrong PIN', login_expired: 'Expired PIN used', ip_locked: 'IP address locked out',
   viewer_limit: 'Turned away (viewer limit)', pin_created: 'PIN created', pin_revoked: 'PIN revoked', pin_enabled: 'PIN re-enabled', pin_removed: 'PIN removed',

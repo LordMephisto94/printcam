@@ -145,6 +145,28 @@ def test_cameras_off_switch(viewer, admin):
     assert viewer("/api/status")[0] == 200
 
 
+def test_maintenance_closes_the_viewer_site(ports, viewer, admin):
+    assert viewer("/api/heartbeat", {"cameras": ["cam1"]})[0] == 200
+    assert admin("/api/maintenance", {"on": "yes"})[0] == 400
+    assert admin("/api/maintenance", {"on": True})[1]["maintenance"] is True
+    try:
+        for path in ("/", "/public", "/anything"):
+            code, body = viewer(path, raw=True)
+            assert code == 503 and b"Under maintenance" in body, path
+        for path in ("me", "status", "public", "extras", "events", "print", "model/1", "snapshot/cam1", "ws?src=cam1",
+                     "hls/playlist.m3u8?src=cam1", "shots/1", "timelapse/1"):
+            assert viewer("/api/" + path) == (503, {"error": "maintenance"}), path
+        for path in ("heartbeat", "login", "public", "ask", "react", "guess", "game", "requests", "report", "leave"):
+            assert viewer("/api/" + path, {"pin": "123456"}) == (503, {"error": "maintenance"}), path
+        assert viewer("/static/app.css", raw=True)[0] == 200, "the notice needs its styles"
+        overview = admin("/api/overview")[1]
+        assert overview["maintenance"] is True and overview["live"] == []
+        assert admin("/api/log")[1]["views"][0]["end_reason"] == "maintenance started"
+    finally:
+        assert admin("/api/maintenance", {"on": False})[0] == 200
+    assert viewer("/api/heartbeat", {"cameras": ["cam1"]})[0] == 200, "they're still signed in"
+
+
 def test_pausing_an_idle_page_frees_its_spot(viewer, admin):
     assert viewer("/api/heartbeat", {"cameras": ["cam1"]})[0] == 200
     try:

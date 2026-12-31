@@ -18,6 +18,7 @@ async function load() {
   let s;
   try {
     const r = await fetch('/api/public', {credentials: 'same-origin'});
+    if (r.status === 503) return location.reload();  // maintenance: the server has a page for it
     if (!r.ok) throw new Error();
     s = await r.json();
   } catch {
@@ -48,6 +49,7 @@ $('go').addEventListener('click', async () => {
     const r = await fetch('/api/public', {method: 'POST', credentials: 'same-origin'});
     if (r.ok) return location.replace('/public');
     const e = (await r.json().catch(() => ({}))).error;
+    if (e === 'maintenance') return location.reload();
     if (e === 'wait') await load(); else $('error').textContent = e || 'Something went wrong. Try again.';
   } catch {
     $('error').textContent = "Couldn't reach the printer's page. Check your connection and try again.";

@@ -34,6 +34,7 @@ form.addEventListener('submit', async (e) => {
     });
     if (r.ok) { location.replace('/'); return; }
     const body = await r.json().catch(() => ({}));
+    if (body.error === 'maintenance') { location.reload(); return; }
     let msg = MESSAGES[body.error] || 'Something went wrong. Try again.';
     if (body.error === 'locked' && body.retry_after) {
       msg = `Too many wrong PINs from this connection. Try again in ${Math.ceil(body.retry_after / 60)} minutes.`;

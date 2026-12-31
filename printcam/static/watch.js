@@ -243,7 +243,10 @@ async function beat() {
     });
     if (r.status === 401) return sessionEnded();
     if (r.status === 429) return full((await r.json()).limit);
-    if (r.status === 503) return camerasOff();
+    if (r.status === 503) {
+      if ((await r.json().catch(() => ({}))).error === 'maintenance') return location.reload();
+      return camerasOff();
+    }
     if (!r.ok) return;
     if (off) camerasOn();
     const b = await r.json();

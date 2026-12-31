@@ -19,7 +19,7 @@
 - **A public page, if you want one.** Anyone can watch for 10 minutes without a PIN, and ask you for one. It's off until you turn it on
 - **Timelapses and pictures** of every print, made automatically
 - **Extras for friends:** reactions, print requests, and a "guess what's being printed" game
-- **An admin page** showing who's watching, with one button that turns the cameras off for everyone
+- **An admin page** showing who's watching, with one button that turns the cameras off for everyone, and a maintenance mode that closes the whole site while you work on the printer
 
 PrintCam only *watches*. It can't start, stop or change a print, and neither can your friends.
 
@@ -173,6 +173,12 @@ PrintCam has a public page for people without a PIN. It's **off** until you pres
 Before you turn it on, look at what your cameras show. Anyone with the link will see it. The 3D view can also be copied by someone determined, so use **Hide 3D view** if a model is private.
 
 If you use a tunnel or proxy, check that [visitors' real addresses reach PrintCam](docs/remote-access.md#why-trusted-proxies-matter). Otherwise all visitors look like one home and share its three visits.
+
+## Close the site while you work on the printer
+
+Press **Start maintenance** at the top of the admin page. Everyone then sees a page saying the 3D printer is under maintenance, instead of the sign-in page, the cameras and everything else. The admin page keeps working.
+
+Press **End maintenance** when you're done. Pages people left open come back by themselves.
 
 ## Everyday jobs
 
