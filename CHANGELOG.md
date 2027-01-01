@@ -1,5 +1,9 @@
 # Changes
 
+## 1.6.1 (1 January 2027)
+
+- The maintenance page has a sad, broken little cartoon printer. It stays still for people who have animations turned off.
+
 ## 1.6.0 (1 January 2027)
 
 - Maintenance mode: one button on the admin page closes the whole viewer site and tells visitors the 3D printer is under maintenance. Open pages come back by themselves when you end it.

@@ -1,0 +1,45 @@
+/* The sad printer on the maintenance page. It only moves for people who haven't asked for less motion. */
+.sad-printer { display: block; width: 100%; max-width: 300px; height: auto; margin: 0 auto; }
+.sad-printer .frame { fill: #3b2f70; }
+.sad-printer .frame-light { fill: #52439a; }
+.sad-printer .base { fill: #2a2150; }
+.sad-printer .screen { fill: var(--bg); stroke: #52439a; stroke-width: 2; }
+.sad-printer .screen-line { fill: none; stroke: var(--danger); stroke-width: 3; stroke-linecap: round; }
+.sad-printer .bed { fill: #6d5bbd; }
+.sad-printer .head { fill: var(--lavender); }
+.sad-printer .head-shade { fill: #a78bfa; }
+.sad-printer .nozzle { fill: #f0b35b; }
+.sad-printer .white { fill: #fff; }
+.sad-printer .ink { fill: #1b1538; }
+.sad-printer .ink-line { fill: none; stroke: #1b1538; stroke-width: 3.5; stroke-linecap: round; }
+.sad-printer .tear { fill: #38bdf8; }
+.sad-printer .filament { fill: none; stroke: var(--magenta); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.sad-printer .cable { fill: none; stroke: #6d5bbd; stroke-width: 4; stroke-linecap: round; }
+.sad-printer .spark { fill: none; stroke: #fde047; stroke-width: 3; stroke-linecap: round; }
+.sad-printer .plaster { fill: #f5d0a9; }
+.sad-printer .plaster-dot { fill: #c08a55; }
+.sad-printer .smoke { fill: #aaa4bb; opacity: .35; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sad-printer .sway { transform-origin: 126px 72px; animation: sad-sway 4s ease-in-out infinite; }
+  .sad-printer .eyes { transform-origin: 126px 98px; animation: sad-blink 5s infinite; }
+  .sad-printer .tear { animation: sad-tear 3.6s ease-in infinite; }
+  .sad-printer .spark { animation: sad-spark 3.1s infinite; }
+  .sad-printer .smoke { animation: sad-smoke 4.2s ease-out infinite; }
+  .sad-printer .smoke.two { animation-delay: -1.4s; }
+  .sad-printer .smoke.three { animation-delay: -2.8s; }
+}
+@keyframes sad-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(5deg); } }
+@keyframes sad-blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.08); } }
+@keyframes sad-tear {
+  0% { transform: translateY(-5px); opacity: 0; }
+  20%, 45% { transform: none; opacity: 1; }
+  85% { transform: translateY(36px); opacity: 1; }
+  100% { transform: translateY(40px); opacity: 0; }
+}
+@keyframes sad-spark { 0%, 62%, 70%, 78%, 100% { opacity: 0; } 65%, 74% { opacity: 1; } }
+@keyframes sad-smoke {
+  0% { transform: translateY(10px); opacity: 0; }
+  25% { opacity: .4; }
+  100% { transform: translate(8px, -34px); opacity: 0; }
+}

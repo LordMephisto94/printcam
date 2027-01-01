@@ -158,7 +158,8 @@ def test_maintenance_closes_the_viewer_site(ports, viewer, admin):
             assert viewer("/api/" + path) == (503, {"error": "maintenance"}), path
         for path in ("heartbeat", "login", "public", "ask", "react", "guess", "game", "requests", "report", "leave"):
             assert viewer("/api/" + path, {"pin": "123456"}) == (503, {"error": "maintenance"}), path
-        assert viewer("/static/app.css", raw=True)[0] == 200, "the notice needs its styles"
+        for name in ("app.css", "maintenance.css", "maintenance.js"):
+            assert viewer("/static/" + name, raw=True)[0] == 200, "the notice needs its own files"
         overview = admin("/api/overview")[1]
         assert overview["maintenance"] is True and overview["live"] == []
         assert admin("/api/log")[1]["views"][0]["end_reason"] == "maintenance started"

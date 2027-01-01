@@ -7,12 +7,54 @@
 <title>PrintCam</title>
 <link rel="icon" href="/static/favicon.png">
 <link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/maintenance.css">
 <script type="module" src="/static/maintenance.js"></script>
 </head>
 <body>
 <main class="login-wrap">
   <div class="login">
     <img src="/static/logo.svg" alt="PrintCam">
+    <svg class="sad-printer" viewBox="0 0 240 206" role="img" aria-label="A cartoon 3D printer that looks sad and broken">
+      <circle class="smoke" cx="194" cy="46" r="8"/>
+      <circle class="smoke two" cx="200" cy="44" r="6"/>
+      <circle class="smoke three" cx="189" cy="45" r="5"/>
+      <rect class="frame" x="44" y="30" width="12" height="134" rx="3"/>
+      <rect class="frame" x="184" y="52" width="12" height="112" rx="3" transform="rotate(4 190 164)"/>
+      <rect class="frame-light" x="38" y="24" width="164" height="13" rx="4" transform="rotate(7 50 30)"/>
+      <path class="cable" d="M176 38c16 10 2 22 20 30 10 5 12 12 8 20"/>
+      <path class="spark" d="M204 96v7M196 94l-5 5M212 94l5 5"/>
+      <rect class="frame-light" x="40" y="58" width="162" height="10" rx="4" transform="rotate(5 50 63)"/>
+      <rect class="bed" x="52" y="157" width="136" height="7" rx="3"/>
+      <path class="filament" d="M84 154c-12-2-10-15 3-13s18 12 30 9 4-17-8-13-6 18 10 17 12-20 25-16 14 15 2 16-16-9-4-12 24 2 20 9-20 4-34 3-32 2-44 0"/>
+      <g class="sway">
+        <path class="filament" d="M126 72C122 50 150 46 140 22"/>
+        <path class="nozzle" d="M114 124h24l-7 12h-10z"/>
+        <rect class="head" x="92" y="72" width="68" height="54" rx="12"/>
+        <path class="head-shade" d="M92 112h68v2a12 12 0 0 1-12 12h-44a12 12 0 0 1-12-12z"/>
+        <g class="eyes">
+          <circle class="white" cx="111" cy="98" r="9"/>
+          <circle class="white" cx="141" cy="98" r="9"/>
+          <circle class="ink" cx="112" cy="101" r="5"/>
+          <circle class="ink" cx="140" cy="101" r="5"/>
+          <circle class="white" cx="114" cy="99" r="1.6"/>
+          <circle class="white" cx="142" cy="99" r="1.6"/>
+        </g>
+        <path class="ink-line" d="M101 89l12-6M151 89l-12-6M118 118q8-8 16 0"/>
+        <path class="tear" d="M106 107c4 5 5 7 5 9a5 5 0 0 1-10 0c0-2 1-4 5-9z"/>
+        <g transform="rotate(32 152 78)">
+          <rect class="plaster" x="139" y="73" width="26" height="10" rx="5"/>
+          <circle class="plaster-dot" cx="150" cy="76.5" r="1"/>
+          <circle class="plaster-dot" cx="154" cy="76.5" r="1"/>
+          <circle class="plaster-dot" cx="150" cy="79.5" r="1"/>
+          <circle class="plaster-dot" cx="154" cy="79.5" r="1"/>
+        </g>
+      </g>
+      <rect class="base" x="30" y="164" width="180" height="32" rx="8"/>
+      <rect class="screen" x="92" y="169" width="56" height="22" rx="4"/>
+      <path class="screen-line" d="M106 176l7 7m0-7l-7 7M127 176l7 7m0-7l-7 7"/>
+      <rect class="frame" x="44" y="196" width="22" height="7" rx="3"/>
+      <rect class="frame" x="174" y="196" width="22" height="7" rx="3"/>
+    </svg>
     <div>
       <h1>Under maintenance</h1>
       <p class="muted">The 3D printer is currently under maintenance, so the cameras and the rest of this site are closed for now.</p>
