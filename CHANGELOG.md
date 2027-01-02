@@ -1,5 +1,10 @@
 # Changes
 
+## 1.6.2 (2 January 2027)
+
+- The admin page is much shorter. It shows the 6 newest prints and the 10 newest History rows, each with a button for the rest.
+- Camera check moved up, right above "Give someone access".
+
 ## 1.6.1 (1 January 2027)
 
 - The maintenance page has a sad, broken little cartoon printer. It stays still for people who have animations turned off.

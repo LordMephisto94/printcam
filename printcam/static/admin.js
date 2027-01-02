@@ -290,9 +290,27 @@ const EVENT_TEXT = {
   stream_drop: 'Camera stream dropped', player_error: 'Player problem on their device',
 };
 
+const LOG_SHOWN = 10, LOG_MAX = 150;
+let allLog = false;
+
+/** Only the newest rows show until the button under the table is pressed. */
+function trimLog() {
+  const rows = [...document.querySelectorAll('#log tbody tr')];
+  rows.forEach((r, i) => r.classList.toggle('hidden', !allLog && i >= LOG_SHOWN));
+  $('log-more').classList.toggle('hidden', rows.length <= LOG_SHOWN);
+  $('log-toggle').textContent = allLog ? 'Show fewer' : rows.length >= LOG_MAX ? `Show the last ${LOG_MAX}` : `Show all ${rows.length}`;
+  $('log-toggle').setAttribute('aria-expanded', String(allLog));
+}
+
+$('log-toggle').addEventListener('click', () => {
+  allLog = !allLog;
+  trimLog();
+  if (!allLog) $('h-log').scrollIntoView();
+});
+
 async function loadLog() {
   try {
-    const l = await api('/api/log?limit=150');
+    const l = await api('/api/log?limit=' + LOG_MAX);
     if (logTab === 'views') {
       table('log', ['Who', 'Started', 'Watched for', 'How it ended', 'Device', 'IP address', 'Cameras', 'Data used'],
         l.views.map((v) => [v.label, when(v.started_at), {text: dur((v.ended_at || v.last_seen) - v.started_at), cls: 'num'},
@@ -306,11 +324,13 @@ async function loadLog() {
   } catch (e) {
     table('log', [], [], `Couldn't load the history: ${e.message}`);
   }
+  trimLog();
 }
 
 for (const [id, tab] of [['tab-views', 'views'], ['tab-events', 'events']]) {
   $(id).addEventListener('click', () => {
     logTab = tab;
+    allLog = false;
     $('tab-views').setAttribute('aria-selected', String(tab === 'views'));
     $('tab-events').setAttribute('aria-selected', String(tab === 'events'));
     loadLog();
@@ -374,6 +394,8 @@ const STAGES = [
 const OUTCOME_TEXT = {finished: 'Finished', cancelled: 'Cancelled', error: 'Stopped with an error',
   interrupted: 'Replaced by another print', ended: 'Ended'};
 let printsJson = '';
+const PRINTS_SHOWN = 6;
+let allPrints = false;
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -438,6 +460,25 @@ function printCard(p, camNames) {
   return card;
 }
 
+/** The button under the list: only the newest prints show until it's pressed. */
+function printsToggle(cards) {
+  const row = el('div', 'row-actions');
+  const show = () => {
+    cards.forEach((c, i) => c.classList.toggle('hidden', !allPrints && i >= PRINTS_SHOWN));
+    b.textContent = allPrints ? 'Show fewer' : `Show all ${cards.length} prints`;
+    b.setAttribute('aria-expanded', allPrints);
+  };
+  const b = button('', 'quiet', () => {
+    allPrints = !allPrints;
+    show();
+    if (!allPrints) $('h-prints').scrollIntoView();
+  });
+  b.dataset.key = 'prints-toggle';
+  show();
+  row.appendChild(b);
+  return row;
+}
+
 async function loadPrints() {
   const box = $('prints');
   try {
@@ -450,7 +491,9 @@ async function loadPrints() {
       box.replaceChildren(el('p', 'empty panel', 'No prints recorded yet. Pictures appear here from the next print you start.'));
       return;
     }
-    box.replaceChildren(...r.prints.map((p) => printCard(p, r.cameras)));
+    const cards = r.prints.map((p) => printCard(p, r.cameras));
+    box.replaceChildren(...cards);
+    if (cards.length > PRINTS_SHOWN) box.appendChild(printsToggle(cards));
     if (focusKey) box.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus();
   } catch (e) {
     printsJson = '';

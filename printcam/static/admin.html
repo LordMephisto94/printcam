@@ -84,6 +84,14 @@
     <div class="table-wrap" id="live"><p class="empty">Loading…</p></div>
   </section>
 
+  <section aria-labelledby="h-cams">
+    <div class="section-head">
+      <h2 id="h-cams">Camera check</h2>
+      <p class="muted">What viewers get, refreshed every 15 seconds</p>
+    </div>
+    <div class="cams" id="cams"></div>
+  </section>
+
   <section aria-labelledby="h-create">
     <h2 id="h-create">Give someone access</h2>
     <form class="panel create" id="create-form">
@@ -149,14 +157,6 @@
     <div id="prints"><p class="empty panel">Loading…</p></div>
   </section>
 
-  <section aria-labelledby="h-cams">
-    <div class="section-head">
-      <h2 id="h-cams">Camera check</h2>
-      <p class="muted">What viewers get, refreshed every 15 seconds</p>
-    </div>
-    <div class="cams" id="cams"></div>
-  </section>
-
   <section aria-labelledby="h-log">
     <div class="section-head">
       <h2 id="h-log">History</h2>
@@ -166,6 +166,7 @@
       </div>
     </div>
     <div class="table-wrap" id="log" role="tabpanel"><p class="empty">Loading…</p></div>
+    <div class="row-actions log-more hidden" id="log-more"><button class="btn small quiet" type="button" id="log-toggle" aria-controls="log" aria-expanded="false">Show all</button></div>
   </section>
 </main>
 <div class="toast hidden" id="toast" role="status"></div>
