@@ -1397,8 +1397,11 @@ HEAD_QUERY = "motion_report=live_position,live_velocity,live_extruder_velocity&v
 async def head_follower(app):
     """Sends the nozzle position to everyone watching."""
     fails = looked = 0
+    started = time.monotonic()
     while True:
-        await asyncio.sleep(HEAD_EVERY if fails < 5 else 5)
+        # Klipper holds each answer until its next refresh, so ask again early enough not to miss one.
+        await asyncio.sleep(max(0.03, HEAD_EVERY - 0.05 - (time.monotonic() - started)) if fails < 5 else 5)
+        started = time.monotonic()
         t, now = MODEL["track"], time.time()
         if not t or MODEL["done"] is not None:
             continue
@@ -1406,6 +1409,8 @@ async def head_follower(app):
         if (not LISTENERS or model_hidden() or cameras_off()) and now - looked < 15:
             continue
         looked = now
+        # Asked together, so both answers come with the same refresh.
+        status = asyncio.create_task(fetch_status(app))
         try:
             async with app["http"].get(f"{PRINTER}/printer/objects/query?{HEAD_QUERY}", headers=PRINTER_HEADERS,
                                        timeout=ClientTimeout(total=3)) as r:
@@ -1417,7 +1422,7 @@ async def head_follower(app):
             out = m["live_extruder_velocity"] > 0.02 and m["live_velocity"] > 0.5
             u = t.follow(st["virtual_sdcard"]["file_position"], x, y, out)
             item = {"head": [round(x, 2), round(y, 2), round(z, 2), round(u, 2), int(out)], "m": MODEL["pid"]}
-            now_printing = await fetch_status(app)
+            now_printing = await status
             for token, q in () if model_hidden() else list(LISTENERS.items()):
                 v = LIVE.get(token)
                 if not v or game_state(v.pin_id, now_printing)["locked"]:

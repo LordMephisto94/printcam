@@ -1,5 +1,9 @@
 # Changes
 
+## 1.6.3 (2 January 2027)
+
+- The nozzle in the 3D view moves smoothly. It used to pause briefly between updates, because the page only got its position twice a second instead of four times.
+
 ## 1.6.2 (2 January 2027)
 
 - The admin page is much shorter. It shows the 6 newest prints and the 10 newest History rows, each with a button for the rest.
